@@ -1,0 +1,16 @@
+const spec={swap:[["C46","C1546"]],uuid:"b1de6a649fba8e71",title:["RF front end: PCB coil, tuning, U.FL test port, envelope detector",80,740],
+ texts:[["PCB spiral coil terminals (ANT_P / GND)",60,540],["Tuning: C43 47pF, C44 10pF (trim), R22 damping (DNP)",160,560],["U.FL measuring port (DNP)",330,300],["Envelope detector: C45, D3..D5, C46/R24; D6 clamps to 3V3",470,560]],
+ netmap:{
+ AE1:{"1":"ANT_P"}, AE2:{"1":"GND"},
+ C43:{"1":"ANT_P","2":"GND"}, C44:{"1":"ANT_P","2":"GND"}, R22:{"1":"ANT_P","2":"GND"},
+ J3:{"1":"GND","2":"UFL_SIG","3":"GND"}, R23:{"1":"UFL_SIG","2":"ANT_P"},
+ C45:{"1":"ANT_P","2":"DET_A"},
+ D3:{"1":"DET_A","2":"GND"}, D4:{"2":"DET_A","1":"DET_OUT"}, D5:{"1":"DET_OUT","2":"GND"}, D6:{"2":"DET_OUT","1":"+3V3"},
+ C46:{"1":"DET_OUT","2":"GND"}, R24:{"1":"DET_OUT","2":"GND"}},
+ place:[["AE1","pin","1",100,500,180],["AE2","pin","1",100,420,180],
+  ["C43","pin","1",180,500,270],["C44","pin","1",250,500,270],["R22","pin","1",320,500,270],
+  ["J3",400,380,0],["R23","pin","2",400,500,90],
+  ["C45","pin","1",470,500,0],["D3","pin","1",510,500,270],["D4","pin","2",550,500,180],
+  ["C46","pin","1",630,500,270],["R24","pin","1",680,500,270],["D5","pin","1",730,500,270],["D6","pin","2",780,500,270]],
+ links:[["ANT_P","AE1.1","C43.1","C44.1","R22.1","R23.2","C45.1"],["UFL_SIG","J3.2","R23.1"],["DET_A","C45.2","D4.2"],["DET_OUT","D4.1","C46.1","R24.1","D5.1","D6.2"]],
+ cover:["D3.1"]};

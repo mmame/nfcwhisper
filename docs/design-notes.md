@@ -1,0 +1,89 @@
+# Design notes
+
+## Sources used (and what is *not* verified)
+
+| Source | Used for | Verification state |
+|---|---|---|
+| Proxmark3 (classic) Eagle schematic, `pcb/proxmark3_fix/CAD/proxmark3.sch` (read via model-assisted summary of the file) | HF receive path topology and starting values | not compared with the RDV4/Easy hardware, values not validated |
+| Proxmark3 FPGA/ARM sources (RfidResearchGroup) | which analog path the 14a sniffer uses (peak-detected, `ADC_MUXSEL_HIPKD`), ADC clock = 13.56 MHz | partly read verbatim, partly summarised |
+| Gowin UG842 v1.6.8 (GW1NZ-1 pinout) | QN48 pins, supply ranges | read (Chinese, translated) |
+| Gowin UG293 v1.3.4 (schematic guide) | decoupling, MODE, READY/DONE/RECONFIG_N, power-up | read |
+| Gowin UG290 v2.9.2 (programming) | internal flash via JTAG only, TCK 1.3 .. 30 MHz, do not toggle RECONFIG_N | read only the relevant parts |
+| MS9280 datasheet V1.3 | modes, reference decoupling, 35 MSPS max | read; figure 3 (reference decoupling) is ambiguous in the text |
+| Reference RP2040 design (BOM + netlist of another EasyEDA project) | USB-C, ESD, 22 ohm, crystal, flash, LDO | netlist compared with this design, deviations listed below |
+
+Not included in the repo: vendor PDFs. IDs: Gowin DS841, UG842, UG843, UG293, UG290; Relmon MS9280 V1.3; LCSC C1509021.
+
+## Power
+
+`VBUS_RAW` (USB-C) -> PTC F1 (0.5 A) -> ferrite L1 -> `VBUS` -> AMS1117-3.3 -> `+3V3` -> AMS1117-1.2 -> `+1V2`
+-> ferrite L2 + 4.7 uF -> `+1V2_F` (FPGA VCC). RP2040 core (`+1V1`) comes from its own regulator.
+GW1NZ-LV1: VCC 1.07..1.26 V, VCCIO0/1 1.14..3.6 V, VCCX 1.71..3.6 V and VCCX >= max(VCCIO) (UG842/UG293).
+VCCX/VCCIO share `+3V3`; VCC is derived from it, so VCCX is not later than VCC.
+
+## FPGA pin allocation (QN48, symbol pin numbers)
+
+| Function | FPGA pins | RP2040 |
+|---|---|---|
+| ADC data D0..D9 | 20, 13, 9, 10, 11, 34, 16, 17, 18, 23 | - |
+| ADC clock (FPGA output), OTR | 21, 32 | - |
+| 13.56 MHz clock in (GCLKT_0) | 47 | - |
+| SPI CS / SCK / MOSI / MISO / IRQ | 41, 40, 39, 38, 35 | GPIO17 / 18 / 19 / 16 / 20 |
+| JTAG TMS / TCK / TDI / TDO | 4, 3, 5, 7 | GPIO22 / 21 / 23 / 24 |
+| RECONFIG_N / DONE / READY | 48, 46, 45 | GPIO26 / 27 / 28 (4.7 k pull-ups to 3V3) |
+| MODE0 / MODE1 | 43, 42 | 1 k to GND each (AUTOBOOT = 000; MODE2 is tied low inside the QN48) |
+| JTAGSEL_N | 44 | not connected (only matters if JTAG pins become GPIO) |
+
+Free RP2040 GPIOs: GPIO0..15, GPIO29. SWD header: SWCLK, SWDIO, GND. LED on GPIO25.
+
+## Analog chain
+
+* Detector (Proxmark3 values as a start): ANT_P -> 22 pF -> BAT54WS rectifier -> 100 pF || 10 k to GND, clamps to GND on both
+  nodes, extra clamp to 3V3 (own addition).
+* `DET_OUT` -> 1 nF AC coupling -> COS2353SR unit A, gain 2 around `VMID` -> 10 ohm -> MS9280 `AIN`.
+* `VMID` = 3V3/2 from 10 k/10 k, buffered by COS2353SR unit B.
+* MS9280 in **mid-scale mode, internal 1 V reference**: MODE, REFTS, REFBS on `VMID`; REFSENSE tied to VREF;
+  CLAMP/STBY/THREE_STATE low; input range VMID +/- 0.5 V (so about +/- 0.25 V at the detector output after the x2 gain).
+* COS2353SR: GBW 50 MHz, slew 38 V/us; fine for the envelope path, only about 0.9 Vpp usable at 13.56 MHz if it were used
+  as a raw path (not implemented).
+* The Proxmark3 raw path, relay and CD4066 mux were deliberately left out: the firmware sniff modes that were read use only
+  the peak-detected path.
+
+## Coil
+
+Model: Neumann integral for straight segments (`tools/coil/coil.py`), strip GMD, no parasitics.
+
+| Outer size | w / gap | Turns | L | Rdc |
+|---|---|---|---|---|
+| 81 x 50 mm | 0.5 / 0.4 mm | 3 / **4** / 5 | 1.6 / **2.7** / 3.9 uH (corner-start geometry) | 0.70 / 0.94 / 1.17 ohm |
+
+The built geometry (feed pair on the right edge, `tools/coil/gen_coil.py`) gives about 2.9 uH and 0.98 ohm.
+Resonance: f = 1/(2 pi sqrt(L C)); 2.9 uH needs about 47.5 pF total including parasitics.
+
+Geometry: start at the middle of the right outer edge, wind inward 4 turns, end on the same side 3.6 mm from the start.
+The inner end goes through a 0.3/0.6 mm via to the bottom layer and back under three windings to AE2 (GND); the start
+goes to AE1 (ANT_P) 3 mm away. Corner radius 4.0 mm outside, decreasing to 1.0 mm inside.
+The coil zone (x < 85.6 mm) must carry no copper pours or parts on any layer.
+
+## Deviations from the reference RP2040 design
+
+* extra 100 nF -> 1 uF decoupling per RP2040 power pin (more capacitors than the reference),
+* 10 k pull-up on QSPI_SS (not in the reference) kept,
+* reset button removed on request (RUN keeps its 10 k pull-up), BOOTSEL button kept.
+
+## Placement method
+
+`tools/placement/place.py`: simulated annealing on bounding boxes derived from pad geometry; cost = weighted half-perimeter
+wire length (GND ignored, supplies low weight, analog/clock nets high), attraction of decoupling caps to their pins, soft
+anchors for the big ICs, large penalty for overlaps and for the coil zone. Several seeds were run; seed 53 was applied.
+The USB-C connector is fixed at the right edge centre (rotation 90, its orientation is an assumption).
+
+## Open points / next steps
+
+1. Route (4 layers), GND/3V3 planes only in the electronics zone, keep the coil zone free on all layers.
+2. Check the USB-C orientation and the footprints (U.FL, RP2040, FPGA exposed pads), 3D check.
+3. Decide C43 after measuring the coil (33..47 pF), consider DNP options.
+4. Gateware: ADC sampling, thresholds/edge detection for ISO 14443A (106 kbit/s Miller / Manchester + 847.5 kHz subcarrier)
+   and B (BPSK subcarrier), SPI read-out; RP2040: JTAG master for the GW1NZ, USB device protocol.
+5. Review the JLCPCB class of MS9280, COS2353SR and the pin headers; look for Basic alternatives for the Extended parts.
+6. Re-run "Update PCB from schematic" once to clear the netlist note (the reset button was removed from both sides by hand).
