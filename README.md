@@ -33,6 +33,19 @@ Nothing has been built or measured. The FPGA gateware and the RP2040 firmware do
 
 ![PCB overview](docs/img/pcb_overview.png)
 
+## Project files
+
+The repository root is the EasyEDA Pro project folder (`Documents/PlatformIO/Projects/RFIdSniffer`).
+
+| File | What it is |
+|---|---|
+| `RFIdSniffer.eprj2` | EasyEDA Pro's **local working file** (SQLite database with version history, ~4 MB). Written by EasyEDA on every save, so it changes with every commit. Do not edit by hand. It was reported that EasyEDA cannot open this file directly via the open dialog; use the export below for that. |
+| `hardware/easyeda/RFIdSniffer.epro2` | **Export** of the project (File > Open in EasyEDA Pro opens this one). Re-export after changes. |
+| `RFIdSniffer_backup/` | EasyEDA's automatic backups, not tracked (see `.gitignore`). |
+
+Both project files are committed so that there is a restorable state either way; if they ever differ, the one that was
+saved last in EasyEDA is the newer one.
+
 ## Repository layout
 
 | Path | Content |
