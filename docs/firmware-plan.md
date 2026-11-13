@@ -121,3 +121,19 @@ flash needs the Gowin sequence from UG290 (TCK 1.3..30 MHz, `RECONFIG_N` must no
   the Proxmark3-style tag detector (derivative filter, threshold 20 on 8 bit) only finds the subcarrier at the highest gain (x11:
   76 of 93 ticks, 88.8 % match), not at x1, x2 or x4.3. So the tag channel is the sensitive one and the gain range is needed.
   The assumed signal levels (3 % modulation, 1 V carrier at the detector) are guesses and must be replaced by measurements.
+
+### 8.1 Type A tag detector: I/Q correlator vs. Proxmark3-style (`model/sweep_a.py`)
+
+Tag-tick match in % over the tag response (ATQA, same guessed levels as above; 42 % = nothing detected):
+
+| tag modulation m | x1 PM3/IQ | x2 | x4.3 | x11 |
+|---|---|---|---|---|
+| 0.3 % | 42/42 | 42/42 | 42/73 | 42/100 |
+| 1 % | 42/50 | 42/99 | 42/100 | 42/100 |
+| 3 % | 42/100 | 42/100 | 47/100 | 89/100 |
+| 10 % | 42/100 | 89/100 | 89/96 | 89/72 |
+
+The I/Q correlator (|I|+|Q| per 16 samples, threshold from the idle noise) finds the subcarrier about a factor 10 to 30 earlier
+than the derivative filter with a fixed threshold, and needs no window sync. At 10 % modulation and x11 it degrades (probably
+clipping at the ADC range; not investigated). Caveats: modelled noise only, no oscillator offset, levels guessed, the threshold is
+calibrated on idle carrier only. This supports the gateware plan to use one I/Q correlator for both types (gateware-spec.md, section 2.5).

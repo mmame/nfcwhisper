@@ -8,5 +8,8 @@ and of the Proxmark3-style type-A detector, used to choose thresholds/gain and t
   licensing route open).
 * `run_a_test.py [m]` - smoke test, prints the tick match for gains 1/2/4.3/11 (`m` = tag modulation depth, default 0.03).
 
-Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: type B (10 % ASK, BPSK), I/Q correlator variant,
-oscillator offset, noise sweeps, plots.
+* `iq_a.py` - own tag detector: I/Q correlation with the 847.5 kHz subcarrier over 16 samples, threshold = idle mean + 6 sigma
+  (calibrated on the first 240 idle samples).
+* `sweep_a.py` - sweep of modulation depth x gain, PM3-style vs. I/Q detector.
+
+Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: type B (10 % ASK, BPSK), oscillator offset, noise sweeps, plots.
