@@ -16,3 +16,8 @@ amp = [abs(int(codes[t*16:(t+1)*16] @ I)) + abs(int(codes[t*16:(t+1)*16] @ Q)) f
 open(out + "/vec_codes.hex", "w").write("\n".join("%03x" % c for c in codes) + "\n")
 open(out + "/vec_amp.hex", "w").write("\n".join("%04x" % a for a in amp) + "\n")
 print(n, "samples", len(amp), "windows")
+
+import iq_a_hw as H
+ticks, thr = H.run(amp)
+open(out + "/vec_tick.hex", "w").write("\n".join("%x" % t for t in ticks) + "\n")
+print("threshold", thr, "ticks set", int(ticks.sum()), "of", len(ticks))
