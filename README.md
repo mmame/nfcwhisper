@@ -35,23 +35,20 @@ Nothing has been built or measured. The FPGA gateware and the RP2040 firmware do
 
 ## Project files
 
-The repository root is the EasyEDA Pro project folder (`Documents/PlatformIO/Projects/RFIdSniffer`).
+The repository root is the EasyEDA Pro project folder (`Documents/PlatformIO/Projects/RFIdSniffer`) and
+`RFIdSniffer.eprj2` is **the** project (schematic + PCB). It is EasyEDA Pro's local project file: a SQLite database with
+version history, written by EasyEDA on every save (about 4 MB, so every commit of it adds that much). Do not edit it by
+hand and do not move it while EasyEDA has the project open.
 
-| File | What it is |
-|---|---|
-| `RFIdSniffer.eprj2` | EasyEDA Pro's **local working file** (SQLite database with version history, ~4 MB). Written by EasyEDA on every save, so it changes with every commit. Do not edit by hand. It was reported that EasyEDA cannot open this file directly via the open dialog; use the export below for that. |
-| `hardware/easyeda/RFIdSniffer.epro2` | **Export** of the project (File > Open in EasyEDA Pro opens this one). Re-export after changes. |
-| `RFIdSniffer_backup/` | EasyEDA's automatic backups, not tracked (see `.gitignore`). |
-
-Both project files are committed so that there is a restorable state either way; if they ever differ, the one that was
-saved last in EasyEDA is the newer one.
+`RFIdSniffer_backup/` holds EasyEDA's automatic backups (`.epro2`, a zip archive) and is not tracked. If a portable copy is
+ever needed: File > Export in EasyEDA Pro writes an `.epro2` that File > Open can read.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
-| `hardware/easyeda/RFIdSniffer.epro2` | EasyEDA Pro project (schematic + PCB) |
-| `hardware/manufacturing/` | BOM (CSV) and a Gerber export of the **unrouted** placement (for reference only, not for ordering) |
+| `RFIdSniffer.eprj2` | the EasyEDA Pro project (schematic + PCB) |
+| `manufacturing/` | BOM (CSV) and a Gerber export of the **unrouted** placement (for reference only, not for ordering) |
 | `docs/design-notes.md` | design decisions, pin allocation, numbers and open points |
 | `docs/img/` | screenshots of the schematic pages and the PCB |
 | `tools/layout/` | schematic layout helper (placement of symbols, named wires, GND symbols) + one spec per page |
