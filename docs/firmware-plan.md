@@ -1,0 +1,110 @@
+# Gateware / firmware plan and hardware fit check
+
+Scope: **passive sniffing only** of ISO/IEC 14443 type A and B (card <-> reader eavesdropping, no field, no modulation, no
+simulation). This document compares what the Proxmark3 does for this with what this board provides, and derives the
+gateware/firmware work and a few hardware questions.
+
+Verification note: the Proxmark3 facts below come from reading `RfidResearchGroup/proxmark3` (master) through two
+research runs. Verbatim-read files are marked "V", model summaries or inferences "I". Not read: `fpgaloader.c/h` (HTTP 404),
+so the ADC mux definitions, the DMA buffer size and the SSC word size are unverified.
+
+## 1. What the Proxmark3 does
+
+### Type A (`FPGA_HF_ISO14443A_SNIFFER`, `hi_iso14443a.v` V)
+
+* ADC: 8 bit, **13.56 MS/s** (`adc_clk = ck_1356meg`), all logic on the negative clock edge. Path selected by the ARM:
+  `ADC_MUXSEL_HIPKD` (peak-detected HF envelope, I; the definition itself was not read).
+* Reader -> card (Miller, 100 % ASK): hysteresis on the envelope, `>= 16` sets, `< 8` clears (absolute codes). Loss-of-field
+  timeout: 4096 samples (~302 us) with `adc_d < 192`.
+* Card -> reader (847.5 kHz subcarrier, OOK/Manchester): derivative filter, taps `[2,1,0,-1,-2]`, 16-clock window (one
+  subcarrier period), max/min tracking; bit = 1 if `max > T and min < -T` (`T` default 20, programmable 6 bit).
+* `deep_modulation` (8 consecutive zero samples) gates the tag channel and enables a phase correction to the reader's edges.
+* Output: **one byte per 64 clocks** = 211.875 kB/s: bits [7:4] = 4 reader samples, [3:0] = 4 tag samples (one sample
+  per 16 clocks = 1/8 bit). `ssp_clk` = 1.695 MHz, `ssp_frame` = 211.875 kHz.
+* ARM does the actual Miller and Manchester decoding, parity extraction, timestamps, triggers (V). Parity/CRC are not validated.
+* Estimated logic (my estimate, not synthesised): ~116 flip-flops, ~150..200 LUT4 for the sniffer core.
+
+### Type B (`FPGA_HF_READER` + `SNIFF_IQ`, `hi_reader.v`, `SniffIso14443b` V)
+
+* Same ADC path and clock. The FPGA correlates the 8-bit samples with 847.5 kHz **I and Q square waves** over a 64-sample window
+  (4 subcarrier periods); balanced +/-, so a constant DC offset cancels.
+* Output per 64 clocks: 16 bit = I byte (7-bit signed I, reader bit in the LSB) + Q byte (same) = 424 kB/s.
+* Reader ASK bit (10 % modulation): `after_hysteresis` becomes 1 only at `adc_d == 0xFF` and 0 only at `adc_d == 0x00`, with a
+  4095-clock forced-1 fallback. The code comment says the rail-to-rail thresholds must be kept (reported by the research run):
+  the analog front end has to drive the 10 % dip to full scale, otherwise reader bits stick at 1.
+* ARM: polls the DMA, decodes the BPSK phase against a reference summed over the first <10 samples (no continuous phase
+  tracking seen), SOF/EOF detection, 1 ETU = 128 ADC clocks.
+* Known state in the upstream project: header says "Current timing issues with ISO14443-B implementation"; issues #755/#801:
+  `hf 14b sniff` "needs more love", "14B commands are kind of unstable", fixed later for one case. Newer state not checked.
+
+## 2. Fit against this board
+
+| Topic | Proxmark3 | This board | Verdict |
+|---|---|---|---|
+| Analog path | peak-detected envelope (diode + RC, gain 2 around VMID) | same topology, values copied (22 pF, 100 pF, 10 k) | fits in principle; values not validated |
+| ADC | 8 bit, 13.56 MS/s | 10 bit, 13.56 MS/s from the FPGA (MS9280 max 35 MS/s) | fits, 2 extra bits |
+| Absolute thresholds (16/8/192, 0x00/0xFF) | tuned to their analog levels | different gain/offset, ADC range only VMID +/- 0.5 V (mid-scale mode) | **cannot be copied**, needs own, programmable thresholds |
+| FPGA clock | 13.56 MHz crystal oscillator (V: ADC clock is `ck_1356meg`) | 13.56 MHz oscillator C295517 | same limitation (see 3.1) |
+| FPGA -> MCU | SSC push stream (FPGA drives clock + frame), 211..424 kB/s | SPI (RP2040 master, IRQ) | fits; wiring also allows push mode (see 4.2) |
+| MCU load | ARM does Miller/Manchester/BPSK decoding | RP2040 (133 MHz, 264 kB RAM) | fits (the ARM7 is slower) |
+| FPGA size | Spartan-II XC2S30 | GW1NZ-LV1 | resource count of GW1NZ-LV1 **not verified** (DS841 not read); the A+B logic estimate is well below typical small-FPGA sizes but unconfirmed |
+| Data rate to host | decoded frames over USB | USB full speed | fits if frames, not raw samples, go to the host |
+
+## 3. Risks and proposed hardware changes
+
+3.1 **Free-running clock vs. reader carrier.** Both PM3 sniff modes sample with their own 13.56 MHz and use fixed-phase
+subcarrier references (I/Q square waves, Miller/Manchester tick grid). A crystal oscillator differs from the reader carrier by
+tens of ppm; over a long B frame that is several radians of drift on the 847.5 kHz subcarrier (my estimate for 100 ppm over
+5 ms: ~2.7 rad). This is a plausible contributor to the unstable 14B sniffing reported upstream. Option: derive the sample
+clock from the received carrier (AC-coupled, squared) with the GW1NZ PLL (pin 33 `GCLKT_2/RPLL_T_in` is free). That would be
+a small hardware addition (coupling cap + bias + a comparator or the FPGA input itself).
+3.2 **Dynamic range / gain.** The gain stage is fixed (x2). Sniff distance changes the envelope by orders of magnitude and the
+10 % ASK of type B needs the dip resolved. Options: programmable gain (analog switch or digital pot), digital baseline/peak
+tracking in the FPGA using the 10-bit range, an RSSI tap.
+3.3 **RSSI tap.** The PM3 divides the detector output (10 M / 1 M and 10 M / 240 k) to ARM ADC inputs. Here RP2040 GPIO29
+(ADC3) is free: a divider from `DET_OUT` would give field-strength feedback for tuning and gain control.
+3.4 **Detector bandwidth.** The PM3 detector time constant is about 1.3 us (130 pF || 10 k); the 847.5 kHz period is 1.18 us.
+With 100 pF the time constant is about 1.0 us. Needs simulation/measurement.
+
+## 4. Gateware design
+
+### 4.1 Blocks (ours, not a copy)
+* `adc_if`: 10-bit capture, OTR flag, optional decimation, DC/baseline estimator.
+* `threshold_unit`: programmable and/or adaptive thresholds for the reader envelope (registers via SPI).
+* `a_path`: reader edge detector (Miller), tag subcarrier detector (OOK 847.5 kHz) with the same tick grid as PM3
+  (16 clocks), producing per-tick bitmaps.
+* `b_path`: I/Q correlator at 847.5 kHz, reader ASK bit, outputs I/Q + reader bit per half ETU.
+* `fifo + spi_slave` (BRAM) and a status/config register file; IRQ when N bytes are ready.
+* `timebase`: free-running counter for timestamps (and optionally PLL-based carrier lock, see 3.1).
+
+### 4.2 FPGA <-> RP2040
+Pull mode (default wiring): RP2040 is SPI master on GPIO16..19, `FPGA_IRQ` on GPIO20, FPGA keeps a FIFO.
+Push mode (PM3 style): FPGA drives `FPGA_SCK` as a synchronous clock plus a frame signal; the RP2040 uses a PIO program
+and DMA. The same pins allow both; direction is a gateware/firmware choice. Sustained data rates: 0.21 MB/s (A) .. 0.42 MB/s (B).
+
+### 4.3 Programming
+RP2040 loads the bitstream into the GW1NZ SRAM over JTAG (4 pins + the JTAG header for development). Programming the internal
+flash needs the Gowin sequence from UG290 (TCK 1.3..30 MHz, `RECONFIG_N` must not be pulsed during programming).
+
+## 5. RP2040 firmware
+
+* Ingest via DMA, ring buffer, timestamps from the FPGA time base.
+* Decoders: Miller (reader), Manchester/OOK (tag A), BPSK subcarrier (tag B), frame assembly, parity, optional CRC check,
+  trigger conditions.
+* USB device (full speed, vendor bulk or CDC): framed events with timestamps, config commands (thresholds, mode A/B,
+  trigger), status (OTR, field strength).
+* **Licensing:** the Proxmark3 sources are GPL. Porting its decoders makes this repository GPL. Either keep the PM3 code as a
+  reference only and implement from ISO/IEC 14443-2/-3, or accept the GPL. Not decided.
+
+## 6. Verification plan (before hardware)
+1. Python reference model: synthetic type A and B signals (envelope with 100 % / 10 % ASK, 847.5 kHz OOK and BPSK) plus the
+   real PM3 algorithms as a baseline, then our own thresholds.
+2. Verilog test benches for `a_path`, `b_path` with the model's vectors (and with oscillator offset +/-100 ppm).
+3. Resource/timing report from the Gowin tools (13.56 MHz is slow; the open point is utilisation).
+4. LTspice or measured data for the detector (time constant, clamp behaviour, signal levels at the ADC).
+
+## 7. Open decisions
+* Carrier-locked clock (3.1) now or later?
+* Programmable gain / RSSI tap (3.2, 3.3): add to the schematic before routing?
+* Licensing route (section 5).
+* Whether 14B is a hard requirement or "best effort", given the upstream state.
