@@ -13,5 +13,7 @@ and of the Proxmark3-style type-A detector, used to choose thresholds/gain and t
 * `sweep_a.py` - sweep of modulation depth x gain, PM3-style vs. I/Q detector.
 * `tagb.py`, `run_b_test.py` - type B tag path: BPSK generator (with sample-clock offset in ppm) and an I/Q demodulator per ETU with
   fixed or decision-directed reference phase; prints BER.
+* `readerb.py`, `run_b_reader.py` - type B reader path: NRZ-L 10 % ASK generator (shaped edges) and an edge-based detector with
+  automatic threshold; prints ETU errors over depth, gain and noise.
 
-Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: type B reader path (10 % ASK), ETU/SOF synchronisation (the test assumes known alignment), noise sweeps, plots.
+Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: tag-side ETU/SOF synchronisation (the BPSK test assumes known alignment), a combined A+B stream test, plots.

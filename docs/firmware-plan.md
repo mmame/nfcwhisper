@@ -149,3 +149,14 @@ over a whole ETU (128 samples), same guessed analog levels. Bit error rate over 
 * Sensitivity at 100 ppm: m = 0.3 % and above is error free from x4.3, m = 0.1 % needs x2..x4.3, m = 0.05 % needs x4.3..x11.
 * Not covered yet: ETU/SOF synchronisation, the reader's 10 % ASK path, noise beyond the default model, 8 bit vs. 10 bit.
 So a fixed reference is enough for ordinary crystal offsets; a phase tracker costs little in the gateware and gives margin.
+
+### 8.3 Type B reader path (10 % ASK) (`model/run_b_reader.py`)
+
+Finding: the AC coupling (tau ~ 10 us in the model, the real value follows from C and R of the stage) lets the 10-ETU low level of the SOF
+(94 us) decay, so the PM3-style absolute thresholds (reader bit forced to rail-to-rail) are the wrong approach for this chain. An
+**edge detector** (difference over 12 samples, threshold derived from the first edge) plus NRZ-L reconstruction decodes the
+reader frame (SOF, 3 bytes, EOF) without errors for ASK depth 5 % and above at all gains (3 %: errors only at x1), noise 1 mV.
+Noise (added after the gain stage in the model, so output-referred): at x2 the limit is about 5 mV rms, at x4.3 about 10 mV, at x11 40 mV
+and more still works. Consequence: the gateware needs an edge-based reader decoder for type B (the PM3 form is not usable), and
+the noise at the ADC input has to be measured on the real board to choose the gain. Not covered: ASK edges with ringing, tag
+response overlap, real AC-coupling values.
