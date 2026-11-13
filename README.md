@@ -17,19 +17,21 @@ Inspired by the analog HF receive path of the classic Proxmark3, but with a diff
                                                                                    Host PC
 ```
 
-**Status: work in progress.** Schematic (5 pages) is complete and the PCB is placed but **not routed**.
-Nothing has been built or measured. The FPGA gateware and the RP2040 firmware do not exist yet.
+**Status: work in progress.** Schematic (5 pages) is complete; the PCB placement predates the latest schematic changes and is
+**not routed**. Nothing has been built or measured. The FPGA gateware and the RP2040 firmware do not exist yet; a Python model
+and a gateware spec draft are in progress.
 
 | Area | State |
 |---|---|
-| Schematic | done, 5 pages, 95 parts, 70 nets, cross-page nets verified by importing into the PCB |
+| Schematic | done, 5 pages, 112 physical parts; added field-clock input (FIELD_CLK), software gain select (74HC4052), RSSI tap |
 | PCB outline | 171.2 x 54 mm (ID-1 height, ~2x length), corner radius 3.18 mm |
 | Stack-up | 4 copper layers selected (dielectric values **not** reviewed) |
 | PCB coil | 4-turn rectangular spiral, ID-1 card size, rounded corners, feed pair on the right edge |
-| Placement | automatic (simulated annealing), DRC shows no clearance errors from placement |
+| Placement | automatic (simulated annealing) for the earlier part set; the new parts are not placed yet (layout postponed) |
 | Copper pours, routing | **not done** (coil zone must stay free of copper on all layers) |
 | DRC | 326 "connection errors" (= unrouted), 4 intentional markers (see below), 1 netlist note |
-| Gateware / firmware | not started |
+| Gateware / firmware | spec draft (`docs/gateware-spec.md`), open FPGA tool chain smoke-tested (Yosys/nextpnr/Apicula), no Verilog yet |
+| Model | `model/`: Python signal-chain model + Proxmark3-style type A detector for comparison (first results in `docs/firmware-plan.md`, section 8) |
 
 ![PCB overview](docs/img/pcb_overview.png)
 
@@ -50,10 +52,12 @@ ever needed: File > Export in EasyEDA Pro writes an `.epro2` that File > Open ca
 | `RFIdSniffer.eprj2` | the EasyEDA Pro project (schematic + PCB) |
 | `manufacturing/` | BOM (CSV) and a Gerber export of the **unrouted** placement (for reference only, not for ordering) |
 | `docs/design-notes.md` | design decisions, pin allocation, numbers and open points |
+| `docs/firmware-plan.md`, `docs/gateware-spec.md` | analysis against the Proxmark3 approach, gateware/firmware plan |
 | `docs/img/` | screenshots of the schematic pages and the PCB |
 | `tools/layout/` | schematic layout helper (placement of symbols, named wires, GND symbols) + one spec per page |
 | `tools/placement/` | PCB placement optimiser (`place.py`) and the final result |
 | `tools/coil/` | coil model (Neumann integral), generator for the spiral geometry |
+| `model/` | Python model of the analog chain and detectors (type A first) |
 | `tools/pcb/`, `tools/schematic_blocks/` | one-off scripts used to build the board and the schematic blocks |
 
 The scripts talk to EasyEDA Pro through the *Run API Gateway* extension (bridge on `127.0.0.1:49620`,
