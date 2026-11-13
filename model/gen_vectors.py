@@ -21,3 +21,9 @@ import iq_a_hw as H
 ticks, thr = H.run(amp)
 open(out + "/vec_tick.hex", "w").write("\n".join("%x" % t for t in ticks) + "\n")
 print("threshold", thr, "ticks set", int(ticks.sum()), "of", len(ticks))
+
+import reader_a_hw as RH
+car, win = RH.run(codes)
+open(out + "/vec_after.hex", "w").write("\n".join("%x" % c for c in car) + "\n")
+open(out + "/vec_rwin.hex", "w").write("\n".join("%x" % c for c in win) + "\n")
+print("reader pause windows", int(win.sum()), "of", len(win))

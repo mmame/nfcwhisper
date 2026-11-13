@@ -12,3 +12,7 @@ Run (OSS CAD Suite on the PATH, from `gateware/sim`):
 
 Yosys `synth_gowin` (not placed): `iq_corr` about 49 LUT4 + 109 ALU + 50 FF, `tag_a_det` about 16 LUT4 + 83 ALU + 57 FF, out of 1152 LUT4 on
 the device (ALU cells are carry-chain LUTs, counted here as LUTs). Expect roughly 300 LUT for the two blocks.
+* `rtl/reader_a_det.v` - type A reader (pause) detector: baseline from 256 idle samples, hysteresis `drop_on`/`drop_off` relative to the baseline,
+  per-sample `carrier` and per-window `win_pause`. Testbench `sim/tb_reader_a_det.v` (`-DNSAMP=15536`) is bit-exact with `model/reader_a_hw.py`.
+  Against the generator's ground truth the window flags match 100 % at gains x1..x11 (thresholds scaled with the gain; ideal levels, one REQA frame).
+  Synthesis estimate: about 17 LUT4 + 75 ALU + 47 FF.
