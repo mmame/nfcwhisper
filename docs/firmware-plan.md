@@ -137,3 +137,15 @@ The I/Q correlator (|I|+|Q| per 16 samples, threshold from the idle noise) finds
 than the derivative filter with a fixed threshold, and needs no window sync. At 10 % modulation and x11 it degrades (probably
 clipping at the ADC range; not investigated). Caveats: modelled noise only, no oscillator offset, levels guessed, the threshold is
 calibrated on idle carrier only. This supports the gateware plan to use one I/Q correlator for both types (gateware-spec.md, section 2.5).
+
+### 8.2 Type B tag path (BPSK), first model result (`model/run_b_test.py`)
+
+Idealised case: known ETU alignment, reference phase taken from the unmodulated subcarrier burst before the SOF, one correlation
+over a whole ETU (128 samples), same guessed analog levels. Bit error rate over a 7-byte frame (about 1.6 ms):
+
+* m = 3 %, gain x4.3: 0 % errors up to 300 ppm sample-clock offset. At 1000 ppm a fixed reference gives 58 % errors, a
+  decision-directed phase tracker still 0 %. (A crystal oscillator is about 10 to 50 ppm off; ISO 14443 allows +/-7 kHz = 500 ppm on
+  the carrier, which matters only if the sample clock is derived from something else.)
+* Sensitivity at 100 ppm: m = 0.3 % and above is error free from x4.3, m = 0.1 % needs x2..x4.3, m = 0.05 % needs x4.3..x11.
+* Not covered yet: ETU/SOF synchronisation, the reader's 10 % ASK path, noise beyond the default model, 8 bit vs. 10 bit.
+So a fixed reference is enough for ordinary crystal offsets; a phase tracker costs little in the gateware and gives margin.

@@ -11,5 +11,7 @@ and of the Proxmark3-style type-A detector, used to choose thresholds/gain and t
 * `iq_a.py` - own tag detector: I/Q correlation with the 847.5 kHz subcarrier over 16 samples, threshold = idle mean + 6 sigma
   (calibrated on the first 240 idle samples).
 * `sweep_a.py` - sweep of modulation depth x gain, PM3-style vs. I/Q detector.
+* `tagb.py`, `run_b_test.py` - type B tag path: BPSK generator (with sample-clock offset in ppm) and an I/Q demodulator per ETU with
+  fixed or decision-directed reference phase; prints BER.
 
-Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: type B (10 % ASK, BPSK), oscillator offset, noise sweeps, plots.
+Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: type B reader path (10 % ASK), ETU/SOF synchronisation (the test assumes known alignment), noise sweeps, plots.
