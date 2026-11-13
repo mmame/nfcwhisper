@@ -108,3 +108,16 @@ flash needs the Gowin sequence from UG290 (TCK 1.3..30 MHz, `RECONFIG_N` must no
 * Programmable gain / RSSI tap (3.2, 3.3): add to the schematic before routing?
 * Licensing route (section 5).
 * Whether 14B is a hard requirement or "best effort", given the upstream state.
+
+## 8. Update (hardware changes and first model results)
+
+* The hardware options of section 3 were put into the schematic: field-clock input (3.3 pF -> LMV7219 comparator -> `FIELD_CLK`, FPGA
+  pin 33), software-selectable gain (74HC4052 selects the feedback resistor: x2 default, x1, x4.3, x11 via RP2040 GPIO0/1) and an RSSI
+  tap (DET_OUT divider to RP2040 GPIO29). The switchable input attenuator was dropped (an analog switch in the RF path would see more
+  than its supply range). The PCB layout still has to be updated for these parts.
+* Gateware draft: `gateware-spec.md`. Python model: `model/` (see its README).
+* First model result (type A, REQA from the reader and ATQA 04 00 from the tag, detector chain model, tag modulation 3 % of the
+  carrier at the detector output, 1 V detector level): the reader pauses are recovered at 99.4 % of the 16-sample ticks for all gains;
+  the Proxmark3-style tag detector (derivative filter, threshold 20 on 8 bit) only finds the subcarrier at the highest gain (x11:
+  76 of 93 ticks, 88.8 % match), not at x1, x2 or x4.3. So the tag channel is the sensitive one and the gain range is needed.
+  The assumed signal levels (3 % modulation, 1 V carrier at the detector) are guesses and must be replaced by measurements.

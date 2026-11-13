@@ -69,17 +69,20 @@ Common: ADC clock = the 13.56 MHz clock (`adc_clk = ck_1356meg`), logic on the f
 | `regs` | thresholds, mode (A/B), clock source, window offsets, trace enable | written over SPI |
 
 Resource estimate (reference A path ~150..200 LUT4, ~116 FF, no BRAM/DSP) is an estimate, not synthesised;
-GW1NZ-LV1 capacity is not verified here (DS841 not read).
+The device has 1152 LUT4 according to nextpnr's utilisation report (DS841 not read).
 
 ## 4. Development plan
 
 1. Python reference model (`model/`): synthetic envelope generator for type A (Miller, 100 % ASK pauses + OOK subcarrier) and
    type B (NRZ-L 10 % ASK + BPSK subcarrier), with detector/AC-coupling/ADC models (10 bit, VMID +/- 0.5 V, noise, oscillator offset).
    Implement the reference algorithms in Python (behavioural), then our variants, and compare decoded bits.
-2. Verilog + test benches from the model's vectors. **No Verilog or FPGA tool chain is installed on the development PC at present**
-   (no Icarus/Verilator/Yosys/Gowin EDA). The open flow (Yosys + nextpnr + Apicula, openFPGALoader) is the likely choice;
-   as far as I remember Apicula supports the GW1NZ-1 and the Sipeed Tang Nano 1K uses the same chip, which would allow bring-up
-   before the board exists. Both are from memory and must be checked before relying on them.
+2. Verilog + test benches from the model's vectors. Tool chain installed on the development PC (outside the repository):
+   OSS CAD Suite 2026-11-12 in `tools/oss-cad-suite` under the user profile (Yosys 0.70, Icarus Verilog 14, nextpnr-himbaechel 0.11,
+   gowin_pack/Apicula, openFPGALoader 1.2.0, GTKWave, Verilator). In PowerShell: put `<suite>/bin` and `<suite>/lib` first in `PATH`.
+   A smoke test (24-bit counter on clock pin 47, output on pin 41) passed through Yosys -> nextpnr (`--device GW1NZ-LV1QN48C6/I5
+   --vopt family=GW1NZ-1`) -> gowin_pack and produced a bitstream; nextpnr reports 1152 LUT4 for the device, the test used 27.
+   Not tried: loading a bitstream (no hardware), the Verilator flow, timing of larger designs. As far as I remember, the
+   Sipeed Tang Nano 1K uses the same chip, which would allow bring-up before the board exists (from memory, not checked).
 3. RP2040: SPI/PIO ingest, decoders, USB protocol.
 
 ## 5. Open questions
