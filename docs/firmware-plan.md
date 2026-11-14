@@ -211,3 +211,20 @@ Frames decoded without any bit error (5 seeds, CNR 80 dB):
   the same result); the real decoder would work at 4.52 MS/s with a different window length (the subcarrier period is 5.33 samples, not an integer).
 * Conclusion of 8.5 and 8.6: the gain of direct sampling comes from the ADC resolution (12 bit) and the narrow digital filter, not from the FPGA; an XC6SLX9 is not needed for it.
   Whether about 10 dB of sensitivity matters depends on the real signal levels, which are unknown until the board is measured.
+
+### 8.7 Does oversampling help a 10 bit ADC? (2026-11-14, `model/directrf_os.py`)
+
+MS9280 (10 bit, up to 35 MS/s): direct sampling at different rates fs, analytic carrier (no interpolation error), aperture jitter 20 ps, exact carrier for the I/Q mixer, 61-tap low pass
+(scaled with fs so that it spans the same time), same decoder. Frames without error out of 5 (CNR 80 dB, m = 0.3 %):
+
+| 10 bit, fs (MS/s) | 18.08 | 19.7 | 24 | 30 | 33 | 34.7 |
+|---|---|---|---|---|---|---|
+| frames | 0/5 | 0/5 | 0/5 | 1/5 | 2/5 | 2/5 |
+
+12 bit at 33 MS/s: 4/5; at m = 0.1 % nothing decodes. A square-wave mixer with integrate-and-dump (additions only) fails at 10 bit for both rates tried (0/5).
+
+* Oversampling from 19.7 to 35 MS/s gains only a little (theory: about 3 dB per octave, here 0.8 octave), it does not reach the 12 bit result and needs longer filters; the signal band is
+  already oversampled about 10 times at 19.7 MS/s, so the remaining gain is small.
+* The earlier result of section 8.5 (10 bit direct chain 5/5 at 0.3 %) was probably helped by the sampling rate being an exact rational multiple of the carrier (fs = 16/11 fc, the quantisation
+  error is then periodic and its spurs fall outside the passband) and by the exact sample grid; it is not robust, treat the 10 bit result at 0.3 % as marginal.
+* The result depends on details (filter length and shape, spur placement, dither): an analog dither or a better ADC is the safer way than more samples per second.
