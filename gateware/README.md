@@ -30,3 +30,8 @@ Result (2026-11-14): **LUT4 799 of 1152 (69 %)**, of which 462 are ALU (carry) c
 timing passes at 13.56 MHz, maximum frequency reported 43.6 MHz (one run 61.5 MHz; the router result varies). Not included yet: type B tag
 (BPSK) demodulator, FIFO (BSRAM is free), SPI slave, register file, timestamps. About 350 LUT4 are left for these, so width/sharing
 optimisations (8 bit samples instead of 10, shared delay line, narrower accumulators) are likely needed. No bitstream was loaded on hardware.
+
+Experiment (not committed as code): the same top with 8-bit samples (top 8 of the 10 ADC bits, thresholds divided by 4) gives LUT4 709 of 1152
+(61 %), i.e. only about 90 LUT4 less, and 44 MHz maximum frequency. The tag detector port width was not narrowed in that run. Using 8 bits alone
+does not solve the budget and costs resolution; the larger savings have to come from architecture (sharing the delay line and accumulators,
+time-multiplexing the A/B paths since only one protocol is sniffed at a time).
