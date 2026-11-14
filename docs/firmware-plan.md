@@ -169,3 +169,26 @@ robust against window alignment, up to 300 ppm sample-clock offset (1000 ppm fai
 transient after reader edges keeps the subcarrier detector high for tens of windows and caused false locks; a 56-window hold-off after each reader edge fixes this (the ISO minimum guard
 time TR0 is about 57 windows). Firmware consequences: the FPGA delivers raw ETU decisions starting at the SOF (10 zeros, 2 ones, then start/data/stop bits); the RP2040 does byte
 framing, parity/CRC and the time stamps from sync words. Resource use in the AGM AGRV2KL48 flow: 1529 of 2112 LUTs for everything so far.
+
+### 8.5 Receive-chain comparison at RF level (2026-11-14, `model/directrf.py`, `model/directrf_seeds.py`)
+
+Question: what would direct sampling (undersampling) or a fast comparator (TLV3501) give compared with the diode detector? Same RF signal for all chains: carrier 0.45 V peak,
+type B tag frame (7 bytes, BPSK) with peak-to-peak load modulation m, noise limited to 3 MHz around 13.56 MHz (CNR given in 2 MHz), carrier 30 ppm off the sample clock, the same decoder
+behind each chain (`tagb2.demod_hw`). Chains: (1) peak detector -> 13.56 MS/s -> AC coupling -> gain (best of x2/x4.3/x11) -> 10 bit ADC; (2) direct sampling at 19.7 MS/s
+(carrier folds to 6.16 MHz), N bit ADC, aperture jitter, digital I/Q mixing at the exact carrier frequency, 1.3 MHz low pass; (3) 1-bit comparator at 108/217 MS/s with a white uniform dither
+threshold (best case), coherent integration per carrier period.
+
+Result (frames without any bit error; 5 seeds at CNR 80 dB, single runs at 70/90 dB agree):
+
+| m (peak-to-peak) | detector chain | direct 10 bit | direct 12 bit, 1 ps | 12 bit, 10 ps | 12 bit, 50 ps | 1-bit comparator |
+|---|---|---|---|---|---|---|
+| 1 % | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | fails |
+| 0.3 % | 0/5 | 5/5 | 5/5 | 5/5 | 5/5 | fails |
+| 0.1 % | 0/5 | 0/5 | 2/5 | 2/5 | 0/5 | fails |
+
+* Direct sampling needs about 3 times less modulation depth (about 10 dB) than the detector chain; 10 bit is enough at 0.3 %; jitter up to 50 ps did not matter at 0.3 % in this model
+  (the earlier estimate of at most 10 ps came from a full-band SNR formula and was too pessimistic for a band-limited decoder).
+* The 1-bit comparator fails even at 10 % modulation with ideal dither: not usable as a receiver. A comparator (TLV3501: 4.5 ns, offset 1 mV typical, hysteresis 6 mV typical) remains useful
+  as a carrier squarer for a carrier-locked clock.
+* Not modelled: strong interferers, finite analog band-pass, real carrier tracking (the NCO uses the exact carrier frequency), ADC input bandwidth, reader-side signals, clipping,
+  analog front-end noise beyond the CNR assumption. The detector chain was only tried with three fixed gains and the present time constants (no tuning), so its limit may move.
