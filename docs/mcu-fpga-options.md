@@ -113,3 +113,24 @@ Option B (AGRV2KL48 next to the RP2040) was implemented in the schematic: page 3
 programming header (3V3, TMS, TCK, NRST, free, GND), the 13.56 MHz oscillator on the global clock pin 2 and the interfaces on the pins of `gateware/supra/top_sniffer.ve`; page 1 lost the
 1.2 V regulator; page 2 lost the Gowin-specific nets (TDI, TDO, DONE, READY, MODE) and carries FPGA_NRST on GPIO26. The PCB was not touched (run *Update PCB* and place again).
 Open: programming from the RP2040, JLCPCB assembly of the AGRV2KL48, a possible second ADC footprint (12 bit), gain control by the FPGA.
+
+## Option D: AG10KL144 (AGM, 10K LUT, LQFP-144), checked 2026-11-14
+
+Facts from the AGM FPGA data sheet (rev 1.1, 18 pages, LCSC copy C133763) and the LCSC page; AGM markets it as a replacement for Altera EP3C5E144 / EP4CE6E22 / EP3C10E144 (reseller page, pin
+compatibility not verified):
+
+* SRAM-based FPGA, AG6K 6400 LUTs / AG10K 10K LUTs (Supra reports 10960 LUT sites), 414 kbit block RAM (M9K), **up to 23 embedded 18 x 18 multipliers** (each as two 9 x 9), **2 PLLs**, 3 + 4 dedicated
+  clock pins (PLL input only from the clock pins of the same side), up to 179 user I/O for the family (the LQFP-144 has fewer; the pin map of the similar AG16KL144A lists 92), LVDS and 3.3/2.5/1.8/1.5 V I/O,
+  junction temperature -40 to 100 C.
+* **Supplies:** VCCINT 1.2 V (1.15 to 1.25), VCCIO 3.3 V, VCCA 2.5 V for the PLL regulator: **three rails again** (the 1.2 V regulator removed with the GW1NZ would come back, plus 2.5 V).
+* **Configuration:** SRAM, loaded at every power-up: active serial from an SPI flash, passive serial from a host (the RP2040 could do that, bitstream in its own flash) or JTAG (USB-Blaster, supported by Supra
+  for this family; the AGRV2K needs J-Link/DAP-Link). The pin-out printout and the configuration pin names are *not in the data sheet* (not verified; if the part is pin compatible with the EP3C5E144 the
+  Cyclone III handbook would apply).
+* **Price / stock (snapshots, unreliable):** LCSC C133763 about 2.6 to 3.4 USD (84 to 728 pieces); JLCPCB lists it as C9900008472, "unavailable for purchase, usable for assembly" (as for the AGRV2KL48).
+* **Our gateware in Supra** (current RTL without the PLL, placeholder pins): **LUTs 1795 of 10960 (16 %)**, registers 958, Fmax 45 MHz at the 13.56 MHz constraint, bitstream generated. The 84 % packing limit of the
+  AGRV2KL48 disappears; the PLL IP would have to be generated for this family (not tried).
+
+What it would buy: the LUT/packing pressure goes away (type B phase tracking, more registers, idle suppression are no longer a problem), multipliers for a real NCO/I-Q mixer (direct sampling, section 8.5/8.6 of
+`firmware-plan.md`), RAM for raw sample capture (414 kbit is about 40000 10-bit samples = 3 ms at 13.56 MS/s), 2 PLLs, enough pins for a second ADC. What it costs: a new schematic page and footprint
+(LQFP-144, 20 x 20 mm), the 1.2 V and 2.5 V regulators, configuration (flash or loader), the missing pin-out documentation, and more board area. Price and tool chain (Supra) are the same class as for the AGRV2KL48.
+Recommendation: worth it if direct sampling / raw capture / DSP are on the roadmap; for the passive A/B sniffer alone the AGRV2KL48 fits (84 %) but has no reserve.
