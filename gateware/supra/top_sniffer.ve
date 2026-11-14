@@ -16,3 +16,5 @@ spi_sck PIN_25
 spi_mosi PIN_26
 spi_miso PIN_27
 irq PIN_28
+# FIELD_CLK PIN_29   (carrier comparator, not used by the gateware yet)
+# TMS = PIN_34, TCK = PIN_37, NRST = PIN_7 (dedicated)

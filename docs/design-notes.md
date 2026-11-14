@@ -14,27 +14,29 @@
 
 Not included in the repo: vendor PDFs. IDs: Gowin DS841, UG842, UG843, UG293, UG290; Relmon MS9280 V1.3; LCSC C1509021.
 
-## Power
+## Power (changed 2026-11-14: FPGA is now the AGM AGRV2KL48)
 
-`VBUS_RAW` (USB-C) -> PTC F1 (0.5 A) -> ferrite L1 -> `VBUS` -> AMS1117-3.3 -> `+3V3` -> AMS1117-1.2 -> `+1V2`
--> ferrite L2 + 4.7 uF -> `+1V2_F` (FPGA VCC). RP2040 core (`+1V1`) comes from its own regulator.
-GW1NZ-LV1: VCC 1.07..1.26 V, VCCIO0/1 1.14..3.6 V, VCCX 1.71..3.6 V and VCCX >= max(VCCIO) (UG842/UG293).
-VCCX/VCCIO share `+3V3`; VCC is derived from it, so VCCX is not later than VCC.
+`VBUS_RAW` (USB-C) -> PTC F1 (0.5 A) -> ferrite L1 -> `VBUS` -> AMS1117-3.3 -> `+3V3`. The FPGA (AGM AGRV2KL48, LQFP-48, 2K LUT) needs only 3.3 V (VDD33 on 5 pins);
+it is fed through the ferrite L2 as `+3V3_F` (AGM application guide: separate branch recommended) with 5 x 1 uF + 4.7 uF. The 1.2 V regulator (AMS1117-1.2), its capacitors and the
+`+1V2`/`+1V2_F` rails were removed. RP2040 core (`+1V1`) comes from its own regulator. The previous Gowin GW1NZ-LV1 variant is described in the git history (commit 9414aa2 and earlier).
 
-## FPGA pin allocation (QN48, symbol pin numbers)
+## FPGA pin allocation (AGRV2KL48, LQFP-48, symbol pin numbers)
 
 | Function | FPGA pins | RP2040 |
 |---|---|---|
-| ADC data D0..D9 | 20, 13, 9, 10, 11, 34, 16, 17, 18, 23 | - |
-| ADC clock (FPGA output), OTR | 21, 32 | - |
-| 13.56 MHz clock in (GCLKT_0) | 47 | - |
-| SPI CS / SCK / MOSI / MISO / IRQ | 41, 40, 39, 38, 35 | GPIO17 / 18 / 19 / 16 / 20 |
-| JTAG TMS / TCK / TDI / TDO | 4, 3, 5, 7 | GPIO22 / 21 / 23 / 24 |
-| RECONFIG_N / DONE / READY | 48, 46, 45 | GPIO26 / 27 / 28 (4.7 k pull-ups to 3V3) |
-| MODE0 / MODE1 | 43, 42 | 1 k to GND each (AUTOBOOT = 000; MODE2 is tied low inside the QN48) |
-| JTAGSEL_N | 44 | not connected (only matters if JTAG pins become GPIO) |
+| 13.56 MHz clock in (IO_GB, the only global clock pin of the LQFP-48) | 2 | - |
+| ADC data D0..D9 | 10 .. 19 | - |
+| ADC OTR, ADC clock (FPGA output) | 20, 21 | - |
+| SPI CS / SCK / MOSI / MISO / IRQ | 22, 25, 26, 27, 28 | GPIO17 / 18 / 19 / 16 / 20 |
+| FIELD_CLK (carrier comparator, not used by the gateware yet) | 29 | - |
+| TMS / TCK (2-wire debug/programming) | 34, 37 | GPIO22 / 21 |
+| NRST (internal pull-up) | 7 | GPIO26 |
+| power / ground / NC | VDD33: 1, 9, 24, 36, 48; GND: 8, 23, 44, 47; NC: 3..6 | - |
 
-Free RP2040 GPIOs: GPIO0..15, GPIO29. SWD header: SWCLK, SWDIO, GND. LED on GPIO25.
+Unused I/O pins: 30..33, 35, 38..43, 45, 46. The header J2 (6 pin): 1 +3V3, 2 TMS, 3 TCK, 4 NRST, 5 free, 6 GND, for an AGM DAP-Link or J-Link. The pin file for Supra is `gateware/supra/top_sniffer.ve`.
+Programming from the RP2040 itself (a CMSIS-DAP style firmware on GPIO21/22/26) is not verified. The old Gowin pin table (QN48) is in the git history.
+
+RP2040 GPIOs in use for analog control: GPIO0/1 (gain select), GPIO29 (RSSI). Free: GPIO2..15 (except where used by the schematic), GPIO23, 24, 27, 28 (previously Gowin TDI/TDO/DONE/READY). SWD header: SWCLK, SWDIO, GND. LED on GPIO25.
 
 ## Analog chain
 
@@ -84,6 +86,6 @@ The USB-C connector is fixed at the right edge centre (rotation 90, its orientat
 2. Check the USB-C orientation and the footprints (U.FL, RP2040, FPGA exposed pads), 3D check.
 3. Decide C43 after measuring the coil (33..47 pF), consider DNP options.
 4. Gateware: ADC sampling, thresholds/edge detection for ISO 14443A (106 kbit/s Miller / Manchester + 847.5 kHz subcarrier)
-   and B (BPSK subcarrier), SPI read-out; RP2040: JTAG master for the GW1NZ, USB device protocol.
+   and B (BPSK subcarrier), SPI read-out; RP2040: programming/debug link and SPI master for the AGRV2KL48, USB device protocol.
 5. Review the JLCPCB class of MS9280, COS2353SR and the pin headers; look for Basic alternatives for the Extended parts.
 6. Re-run "Update PCB from schematic" once to clear the netlist note (the reset button was removed from both sides by hand).
