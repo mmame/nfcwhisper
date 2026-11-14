@@ -53,3 +53,17 @@ for all cells". Yosys per-module numbers (LUT4 + ALU): reader_b_edge 212, iq_cor
 top 37, spi_slave 20 (sum about 715; nextpnr adds pass-through LUTs in front of flip-flops, which is why its count is higher).
 Next steps are either optimisation (share the A/B paths, narrower accumulators, remove the 120-FF delay line by reusing the correlator samples) or a larger
 FPGA (not decided; a larger part means a new schematic symbol, pin map and layout).
+
+## AGM Supra flow for the AGRV2KL48 (option B in `docs/mcu-fpga-options.md`), 2026-11-14
+
+`supra/run_supra.sh <work dir>` runs, without the Supra GUI, the same steps as Supra's Native mode: Yosys (inside Supra) maps `rtl/*.v`, `af.exe` places, routes and
+writes `top_sniffer.bin` (plus `_master.bin`, `.prg`, `.svf`). Inputs: `supra/top_sniffer.ve` (pin file, proposal for the LQFP-48: clock on PIN_2 = the only global clock
+pin, ADC data PIN_10..19, OTR 20, ADC clock 21, SPI 22/25/26/27, IRQ 28) and `supra/top_sniffer.sdc` (13.56 MHz). Supra 2026.03 (from an unofficial archive.org copy whose SHA1
+matches the archive's file list; vendor binary, trialware licence file inside the zip) is unpacked outside the repository; set `SUPRA=` to its folder.
+
+Result for `top_sniffer` (everything of `rtl/`): **LUTs 968 of 2112 (45 %), registers 582 of 2112 (27 %), 1 M9K block (the FIFO); Fmax 43.7 to 45.1 MHz against the
+13.57 MHz constraint; bitstream generated.** Not done: loading it into a chip (no hardware, no DAP-Link/J-Link), simulation of the routed netlist, the type B tag demodulator.
+Two things had to be changed in the Verilog for the router: `reader_a_det` now uses unsigned comparisons with registered thresholds (a signed 12-bit subtraction
+produced carry chains that `af.exe` could not route: "None dedicated carry chain" / "Out of order carry chain", reproduced and fixed with a small test module). Pause evaluation
+now starts with sample 257 instead of 256; `model/reader_a_hw.py` was adapted, all testbenches still match bit-exactly (A reader 971 windows, top level 119 SPI words).
+The nextpnr/GW1NZ numbers above are not comparable one to one: the Supra mapper reports 964 LUT4 for the same design before packing.
