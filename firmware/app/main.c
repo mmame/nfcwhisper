@@ -96,8 +96,7 @@ int main(void)
     gpio_init(PIN_IRQ); gpio_set_dir(PIN_IRQ, GPIO_IN);
     gpio_init(PIN_LED); gpio_set_dir(PIN_LED, GPIO_OUT);
     adc_init(); adc_gpio_init(PIN_RSSI);
-    if (!fpga_configure(fpga_rbf, fpga_rbf_len)) { printf("# FPGA configuration failed (nSTATUS / CONF_DONE)
-"); }
+    if (!fpga_configure(fpga_rbf, fpga_rbf_len)) { printf("# FPGA configuration failed (nSTATUS / CONF_DONE)\n"); }
     fpga_init();
     agc_init(&agc);
     printf("# RFIdSniffer sketch: FPGA id %02x version %02x\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION));
