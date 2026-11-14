@@ -21,3 +21,12 @@ the device (ALU cells are carry-chain LUTs, counted here as LUTs). Expect roughl
   Testbench `sim/tb_reader_b_edge.v` (`-DNSAMP=7656 -DNEXP=16`, vectors from `model/gen_vectors_b.py`) is bit-exact with `model/readerb_hw.py`,
   which finds the same 16 edge times as the float detector `readerb.py` (REQB-like frame of 3 bytes, gain x2, 1 mV noise, ideal levels).
   Synthesis estimate: about 65 LUT4 + 139 ALU + 215 FF (120 of them are the 12-sample delay line).
+
+## Place and route result (`syn/`, open flow, GW1NZ-LV1QN48C6/I5)
+
+`syn/top_test.v` puts the four blocks on the real pins (ADC data 10 bit, OTR, clock pin 47, ADC clock output pin 21, one folded output on pin 38).
+Flow: `yosys synth_gowin -json` then `nextpnr-himbaechel --device GW1NZ-LV1QN48C6/I5 --vopt family=GW1NZ-1 --vopt cst=top_test.cst --freq 13.56`.
+Result (2026-11-14): **LUT4 799 of 1152 (69 %)**, of which 462 are ALU (carry) cells, DFF 383 of 864, IOB 14 of 48, no BSRAM used;
+timing passes at 13.56 MHz, maximum frequency reported 43.6 MHz (one run 61.5 MHz; the router result varies). Not included yet: type B tag
+(BPSK) demodulator, FIFO (BSRAM is free), SPI slave, register file, timestamps. About 350 LUT4 are left for these, so width/sharing
+optimisations (8 bit samples instead of 10, shared delay line, narrower accumulators) are likely needed. No bitstream was loaded on hardware.
