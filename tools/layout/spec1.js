@@ -1,4 +1,4 @@
-const spec={ swap:[["U2","C347218"],["C3","C12891"],["C6","C52923"],["U10","C6187"],["C60","C12891"],["C61","C52923"]], remove:[], uuid:"264968ddae906504", title:["USB-C input and power supply (5V -> 3V3 -> 1V2, 5V -> 2V5 for the PLLs)",80,720],
+const spec={ swap:[["U2","C347218"],["C3","C12891"],["C6","C52923"],["U10","C347221"],["C60","C12891"],["C61","C52923"]], remove:[], uuid:"264968ddae906504", title:["USB-C input and power supply (5V -> 3V3 -> 1V2, 5V -> 2V5 for the PLLs)",80,720],
  netmap:{
  USB1:{"A1B12":"GND","B1A12":"GND","A4B9":"VBUS_RAW","B4A9":"VBUS_RAW","A5":"CC1","B5":"CC2","A6":"USB_DP","B6":"USB_DP","A7":"USB_DM","B7":"USB_DM","13":"GND","14":"GND"},
  D1:{"1":"USB_DP","6":"USB_DP","3":"USB_DM","4":"USB_DM","2":"GND","5":"VBUS"},
