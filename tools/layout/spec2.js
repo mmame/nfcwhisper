@@ -3,7 +3,7 @@ const caps1=["C15","C16","C20"], x1=[345,390,435];
 const pl=[["U3",600,420,0],["U4",150,560,0],["C21","pin","1",250,575,0],
  ["X1",260,420,0],["C7","pin","1",80,350,0],["C8","pin","1",210,350,0],["R5","pin","1",340,350,0],
  ["SW2",260,250,0],["R7","pin","2",200,260,0],["R6","pin","2",200,180,0],["R8","pin","1",120,100,0],
- ["J1",140,470,0],
+
  ["R9","pin","1",800,310,0],["D2","pin","1",880,310,180]];
 caps3.forEach((c,i)=>pl.push([c,"pin","1",x3[i],700,90]));
 caps1.forEach((c,i)=>pl.push([c,"pin","1",x1[i],665,270]));
@@ -14,13 +14,13 @@ const cover=[...caps3,...caps1].map(c=>c+".1").concat(["49","42","33","22","10",
 const spec={remove:[],swap:[],uuid:"3bd5b0c7fc94c8d8",title:["RP2040: USB, flash, clock, reset/BOOT, SWD, FPGA interface",80,740],
  netmap:{
  U3:{"1":"+3V3","10":"+3V3","22":"+3V3","33":"+3V3","42":"+3V3","49":"+3V3","23":"+1V1","50":"+1V1","43":"+3V3","44":"+3V3","45":"+1V1","46":"RP_DM","47":"RP_DP","48":"+3V3","19":"GND","20":"XIN","21":"XOUT","24":"SWCLK","25":"SWDIO","26":"RUN","51":"QSPI_SD3","52":"QSPI_SCLK","53":"QSPI_SD0","54":"QSPI_SD2","55":"QSPI_SD1","56":"QSPI_SS","57":"GND",
-  "27":"FPGA_MISO","28":"FPGA_CS","29":"FPGA_SCK","30":"FPGA_MOSI","31":"FPGA_IRQ","32":"FPGA_TCK","34":"FPGA_TMS","37":"LED_ACT","38":"FPGA_NCONFIG","39":"FPGA_CONF_DONE","40":"FPGA_NSTATUS","35":"FPGA_TDI","36":"FPGA_TDO","13":"FPGA_DCLK","14":"FPGA_DATA0","2":"GAIN_A","3":"GAIN_B","41":"RSSI"},
+  "27":"FPGA_MISO","28":"FPGA_CS","29":"FPGA_SCK","30":"FPGA_MOSI","31":"FPGA_IRQ","37":"LED_ACT","38":"FPGA_NCONFIG","39":"FPGA_CONF_DONE","40":"FPGA_NSTATUS","13":"FPGA_DCLK","14":"FPGA_DATA0","2":"GAIN_A","3":"GAIN_B","41":"RSSI"},
  U4:{"1":"QSPI_SS","2":"QSPI_SD1","3":"QSPI_SD2","4":"GND","5":"QSPI_SD0","6":"QSPI_SCLK","7":"QSPI_SD3","8":"+3V3"},
  R5:{"1":"XOUT","2":"XTAL_B"}, R6:{"1":"+3V3","2":"RUN"}, R7:{"1":"QSPI_SS","2":"BOOT_SW"}, R8:{"1":"+3V3","2":"QSPI_SS"}, R9:{"1":"LED_ACT","2":"LED_A"},
  C7:{"1":"XIN","2":"GND"}, C8:{"1":"XTAL_B","2":"GND"},
  X1:{"1":"XIN","3":"XTAL_B","2":"GND","4":"GND"},
  SW2:{"1":"BOOT_SW","3":"BOOT_SW","2":"GND","4":"GND"},
- D2:{"1":"LED_A","2":"GND"}, J1:{"1":"GND","2":"SWCLK","3":"SWDIO"},
+ D2:{"1":"LED_A","2":"GND"},
  C9:{"1":"+3V3","2":"GND"},C10:{"1":"+3V3","2":"GND"},C11:{"1":"+3V3","2":"GND"},C12:{"1":"+3V3","2":"GND"},C13:{"1":"+3V3","2":"GND"},C14:{"1":"+3V3","2":"GND"},
  C15:{"1":"+1V1","2":"GND"},C16:{"1":"+1V1","2":"GND"},C17:{"1":"+3V3","2":"GND"},C18:{"1":"+3V3","2":"GND"},C19:{"1":"+3V3","2":"GND"},C20:{"1":"+1V1","2":"GND"},C21:{"1":"+3V3","2":"GND"}},
  place:pl, raw, cover,
