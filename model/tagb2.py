@@ -82,7 +82,7 @@ def demod_hw(codes, margin=4, ref_skip=2, ref_n=6, thr_shift=4, hold=None):
             low = 0 if tk else low + 1
             if low >= 2:
                 if state == "DATA":
-                    ev.append(("end", nb, acc))
+                    ev.append(("end", nb, acc, t))
                 state = "IDLE"; nb = 0; acc = 0; continue
             if state == "SOF":
                 d = int(wi[t]) * ir_s + int(wq[t]) * qr_s
@@ -99,7 +99,7 @@ def demod_hw(codes, margin=4, ref_skip=2, ref_n=6, thr_shift=4, hold=None):
                     while not (-16 <= a_ <= 15 and -16 <= b_ <= 15):
                         a_ >>= 1; b_ >>= 1
                     pi_s, pq_s = a_, b_
-                    ev.append(("bit", bit))
+                    ev.append(("bit", bit, t))
                     acc = ((acc << 1) | bit) & 0xFF; nb += 1
                     if nb == 8: nb = 0; acc = 0
                     vi = vq = 0; wc = 0

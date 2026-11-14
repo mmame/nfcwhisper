@@ -4,7 +4,7 @@
 //   Window 0 of the stream is the first window after the tag detector finished its calibration.
 // Mode B (mode=1): words {type[2:0], payload[12:0]}
 //   000 sync          payload = n[14:2], every 8192 samples (n = sample counter since start, n[12:0] = 0)
-//   010 / 011         reader edge falling / rising, payload = sample time[12:0] (unwrap against the last sync)
+//   010 / 011         reader edge falling / rising, payload = sample time[12:0]; the receiver places it within -4096 .. +4095 of the last sync time (events lag their time by < 64 samples)
 //   100               tag SOF found, payload = {window index[8:0], 4'b0000} (window index * 16 = sample time, modulo 8192)
 //   101               8 tag ETU decisions, payload[7:0], oldest bit in the MSB (1 = phase of the unmodulated burst)
 //   110               end of tag frame, payload[11:8] = number of valid bits in the last partial byte, payload[7:0] = those bits (right-aligned)
@@ -62,7 +62,7 @@ module event_pack (
                     end
                 end
             end else begin
-                if (n[12:0] == 13'd0 && n != 16'd0) begin sync_pend <= 1'b1; sync_n <= n; end
+                if (n[11:0] == 12'd0) begin sync_pend <= 1'b1; sync_n <= n; end
                 if (sof_ev) begin sof_p <= 1'b1; sof_w <= sof_win; bcnt <= 3'd0; end
                 if (bit_ev) begin
                     bsr <= bsr_n; bcnt <= bcnt + 3'd1;

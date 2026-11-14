@@ -1,0 +1,54 @@
+/* Protocol decoders for the FIFO word stream of the RFIdSniffer FPGA (see docs/firmware-architecture.md). Portable C99, no SDK dependency:
+ * the same code runs on the RP2040 and in the host tests (firmware/test). Own code. */
+#ifndef PROTO_H
+#define PROTO_H
+#include <stdint.h>
+#include <stdbool.h>
+
+#define PF_MAXBYTES 64
+enum { DIR_READER = 0, DIR_TAG = 1 };
+enum { PF_TYPE_A = 0, PF_TYPE_B = 1 };
+enum { FL_CRC_OK = 1, FL_PARITY_ERR = 2, FL_SHORT = 4, FL_FRAMING_ERR = 8, FL_TRUNCATED = 16, FL_NO_CRC = 32 };
+
+typedef struct {
+    uint32_t t;                 /* start time in samples of 13.56 MHz (type A: window index * 16, type B: from the sync words) */
+    uint8_t  dir, type, flags;
+    uint16_t nbits;             /* number of data bits (without parity/framing bits) */
+    uint8_t  len;               /* number of bytes in data[] */
+    uint8_t  data[PF_MAXBYTES];
+} pf_frame_t;
+typedef void (*pf_cb)(const pf_frame_t *f, void *user);
+
+uint16_t crc_a(const uint8_t *d, unsigned n);
+uint16_t crc_b(const uint8_t *d, unsigned n);
+
+/* ---- type A: per 16-sample window one reader bit (1 = carrier) and one tag bit; 4 windows per byte {reader[3:0], tag[3:0]}, 2 bytes per FIFO word ---- */
+#define A_MAXWIN 4096
+typedef struct {
+    pf_cb cb; void *user;
+    uint32_t win;                      /* index of the next window */
+    /* reader */
+    bool r_active; uint32_t r_start, r_last_end; uint16_t r_np; uint32_t r_pause[512]; bool r_in_pause; uint32_t r_pause_start;
+    /* tag */
+    bool t_active; uint32_t t_start, t_last_tick; uint16_t t_n; uint8_t t_ticks[A_MAXWIN];
+} a_dec_t;
+void a_init(a_dec_t *d, pf_cb cb, void *user);
+void a_feed_word(a_dec_t *d, uint16_t w);
+void a_flush(a_dec_t *d);
+
+/* ---- type B: words {type[2:0], payload[12:0]}: 000 sync, 010/011 reader edge, 100 tag SOF, 101 eight tag bits, 110 tag end ---- */
+#define B_MAXEDGE 256
+#define B_MAXBITS 1400
+typedef struct {
+    pf_cb cb; void *user;
+    uint32_t sync_full; bool have_sync; uint16_t last_sync_field;
+    uint32_t edge_t[B_MAXEDGE]; uint8_t edge_d[B_MAXEDGE]; uint16_t ne; uint32_t last_edge_t;
+    bool t_active; uint32_t t_start; uint8_t t_bits[B_MAXBITS]; uint16_t t_nb;
+} b_dec_t;
+void b_init(b_dec_t *d, pf_cb cb, void *user);
+void b_feed_word(b_dec_t *d, uint16_t w);
+void b_flush(b_dec_t *d);
+/* The FPGA time base (sample counter n of event_pack) restarts at 0 whenever the detectors are started (run bit or re-arm bit written). Call this at that moment,
+ * before the first sync word arrives (the first sync word comes only after 8192 samples). */
+void b_reset_time(b_dec_t *d);
+#endif

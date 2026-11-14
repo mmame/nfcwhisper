@@ -1,0 +1,54 @@
+/* Sketch (Pico SDK, not compiled yet). */
+#include "fpga_if.h"
+#include "hardware/spi.h"
+#include "hardware/gpio.h"
+
+#define PIN_MISO 16
+#define PIN_CS   17
+#define PIN_SCK  18
+#define PIN_MOSI 19
+#define SPI_HZ   2000000u          /* the FPGA samples SCK with 13.56 MHz: stay below about 2.2 MHz */
+
+static void cs(int level) { gpio_put(PIN_CS, level); }
+
+void fpga_init(void)
+{
+    spi_init(spi0, SPI_HZ);
+    spi_set_format(spi0, 16, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
+    gpio_set_function(PIN_MISO, GPIO_FUNC_SPI);
+    gpio_set_function(PIN_SCK, GPIO_FUNC_SPI);
+    gpio_set_function(PIN_MOSI, GPIO_FUNC_SPI);
+    gpio_init(PIN_CS); gpio_set_dir(PIN_CS, GPIO_OUT); cs(1);
+}
+
+void fpga_reg_write(uint8_t addr, uint8_t value)
+{
+    uint16_t cmd = (uint16_t)(0x8000u | ((addr & 0x3Fu) << 8) | value);
+    cs(0); spi_write16_blocking(spi0, &cmd, 1); cs(1);
+}
+
+uint8_t fpga_reg_read(uint8_t addr)
+{
+    uint16_t cmd = (uint16_t)(0x4000u | ((addr & 0x3Fu) << 8)), rx = 0, dummy = 0;
+    cs(0); spi_write16_blocking(spi0, &cmd, 1); spi_write16_read16_blocking(spi0, &dummy, &rx, 1); cs(1);
+    return (uint8_t)rx;
+}
+
+unsigned fpga_fifo_level(void)
+{
+    unsigned lo = fpga_reg_read(REG_LEVEL_LO), hi = fpga_reg_read(REG_LEVEL_HI) & 0x03u;
+    return (hi << 8) | lo;
+}
+
+unsigned fpga_fifo_read(uint16_t *buf, unsigned max_words)
+{
+    unsigned n = fpga_fifo_level();
+    if (n > max_words) n = max_words;
+    if (!n) return 0;
+    uint16_t cmd = 0x0000, dummy[1] = { 0 };
+    cs(0);
+    spi_write16_blocking(spi0, &cmd, 1);
+    for (unsigned i = 0; i < n; i++) spi_write16_read16_blocking(spi0, dummy, &buf[i], 1);   /* TODO: DMA for the type A rate */
+    cs(1);
+    return n;
+}

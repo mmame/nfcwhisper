@@ -45,7 +45,7 @@ module tb_top_sniffer_b;
         for (i = 0; i < nw; i = i + 1) begin
             xfer(16'h0000, got);
             case (got[15:13])
-                3'b000: begin is = is + 1; if (got[12:0] !== ((8192 * is) >> 2)) begin nsync_bad = nsync_bad + 1; $display("bad sync %h", got); end end
+                3'b000: begin if (got[12:0] !== ((4096 * is) >> 2)) begin nsync_bad = nsync_bad + 1; $display("bad sync %h", got); end is = is + 1; end
                 3'b010, 3'b011: begin
                     if (got !== ewd[ie]) begin errors = errors + 1; $display("edge %0d: got %h expected %h", ie, got, ewd[ie]); end
                     ie = ie + 1; end

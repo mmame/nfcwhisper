@@ -1,0 +1,11 @@
+# Sketch of the Pico SDK build (not tried: the SDK is not installed on the development PC).
+cmake_minimum_required(VERSION 3.13)
+include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+project(rfid_sniffer C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+pico_sdk_init()
+add_executable(rfid_sniffer main.c fpga_if.c ../proto/proto.c ../agc/agc.c)
+target_link_libraries(rfid_sniffer pico_stdlib hardware_spi hardware_adc hardware_gpio)
+pico_enable_stdio_usb(rfid_sniffer 1)
+pico_enable_stdio_uart(rfid_sniffer 0)
+pico_add_extra_outputs(rfid_sniffer)

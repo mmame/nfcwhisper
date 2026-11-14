@@ -1,0 +1,282 @@
+#include "proto.h"
+#include <string.h>
+
+/* ------------------------------------------------------------------ CRC ------------------------------------------------------------------ */
+static uint16_t crc_upd(uint16_t crc, uint8_t b)
+{
+    b ^= (uint8_t)(crc & 0xFF);
+    b = (uint8_t)(b ^ (b << 4));
+    return (uint16_t)((crc >> 8) ^ ((uint16_t)b << 8) ^ ((uint16_t)b << 3) ^ (b >> 4));
+}
+uint16_t crc_a(const uint8_t *d, unsigned n) { uint16_t c = 0x6363; while (n--) c = crc_upd(c, *d++); return c; }
+uint16_t crc_b(const uint8_t *d, unsigned n) { uint16_t c = 0xFFFF; while (n--) c = crc_upd(c, *d++); return (uint16_t)~c; }
+
+static unsigned popc8(unsigned v) { unsigned n = 0; while (v) { n += v & 1; v >>= 1; } return n; }
+
+/* bits (LSB first per byte, odd parity bit after every 8 data bits) -> bytes; returns the number of bytes or -1 on a bad length */
+static int bits_to_bytes_parity(const uint8_t *bits, unsigned nb, uint8_t *out, bool *perr)
+{
+    unsigned nbytes = nb / 9;
+    if (nb == 0 || nb % 9 != 0 || nbytes > PF_MAXBYTES) return -1;
+    *perr = false;
+    for (unsigned i = 0; i < nbytes; i++) {
+        unsigned v = 0;
+        for (unsigned b = 0; b < 8; b++) v |= (unsigned)(bits[i * 9 + b] & 1) << b;
+        if (((popc8(v) + (bits[i * 9 + 8] & 1)) & 1) == 0) *perr = true;       /* odd parity: popcount + parity bit must be odd */
+        out[i] = (uint8_t)v;
+    }
+    return (int)nbytes;
+}
+
+static void emit_a(pf_cb cb, void *user, uint32_t t, uint8_t dir, const uint8_t *data, unsigned len, unsigned nbits, uint8_t flags)
+{
+    pf_frame_t f; memset(&f, 0, sizeof f);
+    f.t = t; f.dir = dir; f.type = PF_TYPE_A; f.flags = flags; f.nbits = (uint16_t)nbits; f.len = (uint8_t)len;
+    memcpy(f.data, data, len);
+    if (!(flags & FL_SHORT) && len >= 3) { uint16_t c = crc_a(data, len - 2); if ((c & 0xFF) == data[len - 2] && (c >> 8) == data[len - 1]) f.flags |= FL_CRC_OK; }
+    cb(&f, user);
+}
+
+/* ------------------------------------------------------------------ type A ------------------------------------------------------------------ */
+void a_init(a_dec_t *d, pf_cb cb, void *user) { memset(d, 0, sizeof *d); d->cb = cb; d->user = user; }
+
+/* interpret n bits as an A frame: 7 bits = short frame, otherwise 9 bits per byte with parity. returns validity */
+static bool a_try(const uint8_t *bits, unsigned n, uint8_t *data, unsigned *len, unsigned *nbits, uint8_t *flags)
+{
+    bool perr = false;
+    *flags = 0; *len = 0; *nbits = 0;
+    if (n == 7) {
+        unsigned v = 0; for (unsigned b = 0; b < 7; b++) v |= (unsigned)(bits[b] & 1) << b;
+        data[0] = (uint8_t)v; *len = 1; *nbits = 7; *flags = FL_SHORT; return true;
+    }
+    int nb = bits_to_bytes_parity(bits, n, data, &perr);
+    if (nb < 0) return false;
+    *len = (unsigned)nb; *nbits = (unsigned)nb * 8;
+    if (perr) { *flags = FL_PARITY_ERR; return false; }
+    return true;
+}
+
+static void a_finish_reader(a_dec_t *d)
+{
+    d->r_active = false;
+    if (d->r_np < 2) { d->r_np = 0; return; }
+    /* letters: 0 = Y (no pause), 1 = Z (pause at the start of the period), 2 = X (pause in the middle) */
+    static uint8_t L[560];
+    uint32_t s0 = d->r_pause[0];
+    unsigned K = 0;
+    memset(L, 0, sizeof L);
+    L[0] = 1;
+    for (unsigned i = 1; i < d->r_np; i++) {
+        unsigned rel = d->r_pause[i] - s0;
+        unsigned k = (rel + 2) / 8;
+        int o = (int)rel - (int)(8 * k);
+        if (k >= sizeof L - 1) break;
+        if (L[k] == 0) L[k] = (o <= 2) ? 1 : 2;
+        if (k > K) K = k;
+    }
+    static uint8_t bits[560];
+    unsigned nall = 0;
+    for (unsigned k = 1; k <= K; k++) bits[nall++] = (L[k] == 2) ? 1 : 0;
+    uint8_t data1[PF_MAXBYTES], data2[PF_MAXBYTES], fl1, fl2; unsigned len1 = 0, len2 = 0, nb1 = 0, nb2 = 0;
+    bool v1 = a_try(bits, nall, data1, &len1, &nb1, &fl1);
+    bool v2 = false;
+    if (K >= 2 && L[K - 1] == 0) v2 = a_try(bits, nall - 1, data2, &len2, &nb2, &fl2);   /* the last pause was the end marker (Z after Y) */
+    if (v2 && !v1) emit_a(d->cb, d->user, s0 * 16, DIR_READER, data2, len2, nb2, fl2);
+    else if (v1) emit_a(d->cb, d->user, s0 * 16, DIR_READER, data1, len1, nb1, fl1);
+    else emit_a(d->cb, d->user, s0 * 16, DIR_READER, data1, len1, nb1, (uint8_t)(fl1 | FL_FRAMING_ERR));
+    d->r_np = 0;
+}
+
+static void a_finish_tag(a_dec_t *d)
+{
+    d->t_active = false;
+    unsigned nwin = d->t_n;
+    static uint8_t bits[2200];
+    unsigned nb = 0;
+    unsigned netu = nwin / 8 + 1;
+    for (unsigned k = 0; k < netu && 8 * k + 7 < A_MAXWIN; k++) {
+        unsigned c1 = 0, c2 = 0;
+        for (unsigned i = 0; i < 4; i++) { c1 += d->t_ticks[8 * k + i]; c2 += d->t_ticks[8 * k + 4 + i]; }
+        bool a = c1 >= 2, b = c2 >= 2;
+        if (k == 0) { if (!(a && !b)) return; continue; }                  /* SOF = modulation in the first half only, otherwise: noise, drop */
+        if (a && !b) bits[nb++] = 1;
+        else if (b && !a) bits[nb++] = 0;
+        else break;                                                        /* no modulation (end of communication) or both halves (error) */
+        if (nb >= sizeof bits) break;
+    }
+    if (nb == 0) return;
+    uint8_t data[PF_MAXBYTES], fl = 0; unsigned len = 0, nbits = 0;
+    bool ok = a_try(bits, nb, data, &len, &nbits, &fl);
+    if (!ok && len == 0) {                                                 /* length not a multiple of 9: report the complete bytes as a framing error */
+        unsigned n9 = nb / 9 * 9; if (n9 == 0) return;
+        a_try(bits, n9, data, &len, &nbits, &fl); fl |= FL_FRAMING_ERR;
+    }
+    emit_a(d->cb, d->user, d->t_start * 16, DIR_TAG, data, len, nbits, fl);
+}
+
+static void a_window(a_dec_t *d, bool carrier, bool tick)
+{
+    uint32_t win = d->win++;
+    /* reader channel */
+    if (!carrier) {
+        if (!d->r_in_pause) { d->r_in_pause = true; d->r_pause_start = win; }
+    } else if (d->r_in_pause) {
+        d->r_in_pause = false;
+        if (!d->r_active) { d->r_active = true; d->r_np = 0; }
+        if (d->r_np < 512) d->r_pause[d->r_np++] = d->r_pause_start;
+        d->r_last_end = win - 1;
+    }
+    if (d->r_active && !d->r_in_pause && win - d->r_last_end > 24) a_finish_reader(d);
+    /* tag channel (only while the reader is quiet) */
+    if (tick && !d->r_active && !d->r_in_pause) {
+        if (!d->t_active) { d->t_active = true; d->t_start = win; d->t_n = 0; d->t_last_tick = win; memset(d->t_ticks, 0, sizeof d->t_ticks); }
+    }
+    if (d->t_active) {
+        uint32_t idx = win - d->t_start;
+        if (idx < A_MAXWIN) { d->t_ticks[idx] = tick ? 1 : 0; d->t_n = (uint16_t)(idx + 1); }
+        if (tick) d->t_last_tick = win;
+        if (win - d->t_last_tick > 24) { d->t_n = (uint16_t)(d->t_last_tick - d->t_start + 1); a_finish_tag(d); }
+    }
+}
+
+void a_feed_word(a_dec_t *d, uint16_t w)
+{
+    for (int b = 0; b < 2; b++) {
+        uint8_t byte = (uint8_t)(w >> (b ? 0 : 8));
+        for (int i = 3; i >= 0; i--) a_window(d, (byte >> (4 + i)) & 1, (byte >> i) & 1);
+    }
+}
+
+void a_flush(a_dec_t *d)
+{
+    if (d->r_active) { d->r_in_pause = false; a_finish_reader(d); }
+    if (d->t_active) { d->t_n = (uint16_t)(d->t_last_tick - d->t_start + 1); a_finish_tag(d); }
+}
+
+/* ------------------------------------------------------------------ type B ------------------------------------------------------------------ */
+#define ETU 128u
+
+void b_init(b_dec_t *d, pf_cb cb, void *user) { memset(d, 0, sizeof *d); d->cb = cb; d->user = user; }
+
+static void emit_b(b_dec_t *d, uint32_t t, uint8_t dir, const uint8_t *data, unsigned len, uint8_t flags)
+{
+    pf_frame_t f; memset(&f, 0, sizeof f);
+    f.t = t; f.dir = dir; f.type = PF_TYPE_B; f.flags = flags; f.nbits = (uint16_t)(len * 8); f.len = (uint8_t)len;
+    memcpy(f.data, data, len);
+    if (len >= 3) { uint16_t c = crc_b(data, len - 2); if ((c & 0xFF) == data[len - 2] && (c >> 8) == data[len - 1]) f.flags |= FL_CRC_OK; }
+    d->cb(&f, d->user);
+}
+
+/* A 13 bit time field (sample time modulo 8192) is placed within -4096 .. +4095 of the last sync word (the FPGA sends a sync word every 4096 samples and
+ * events lag their time by less than 64 samples, so this is unambiguous). */
+static uint32_t unwrap13(const b_dec_t *d, uint16_t field)
+{
+    int32_t delta = (int32_t)((field - (d->sync_full & 0x1FFFu)) & 0x1FFFu);
+    if (delta >= 4096) delta -= 8192;
+    int64_t cand = (int64_t)d->sync_full + delta;
+    if (cand < 0) cand = 0;
+    return (uint32_t)cand;
+}
+
+static int level_at(const b_dec_t *d, uint32_t tau)
+{
+    int lv = 1;
+    for (unsigned i = 0; i < d->ne; i++) { if (d->edge_t[i] <= tau) lv = d->edge_d[i]; else break; }
+    return lv;
+}
+
+static void b_finish_reader(b_dec_t *d, bool complete)
+{
+    unsigned ne = d->ne;
+    uint8_t data[PF_MAXBYTES]; unsigned len = 0; uint8_t fl = 0;
+    if (ne >= 5 && d->edge_d[0] == 0 && d->edge_d[1] == 1) {
+        uint32_t sof_low = d->edge_t[1] - d->edge_t[0];
+        if (sof_low < 9 * ETU || sof_low > 12 * ETU + ETU / 2) fl |= FL_FRAMING_ERR;
+        unsigned j = 2; while (j < ne && d->edge_d[j] != 0) j++;                 /* start bit of the first character */
+        if (j + 1 < ne) {
+            uint32_t ts = d->edge_t[j];
+            uint32_t t_eof = d->edge_t[complete ? ne - 2 : ne - 1];
+            unsigned nchar = (unsigned)((t_eof - ts + 5 * ETU) / (10 * ETU));
+            if (nchar > PF_MAXBYTES) nchar = PF_MAXBYTES;
+            for (unsigned c = 0; c < nchar; c++) {
+                uint32_t base = ts + c * 10 * ETU;
+                unsigned v = 0;
+                if (level_at(d, base + ETU / 2) != 0) fl |= FL_FRAMING_ERR;               /* start bit */
+                for (unsigned b = 0; b < 8; b++) v |= (unsigned)level_at(d, base + (b + 1) * ETU + ETU / 2) << b;
+                if (level_at(d, base + 9 * ETU + ETU / 2) != 1) fl |= FL_FRAMING_ERR;     /* stop bit */
+                data[len++] = (uint8_t)v;
+            }
+        } else fl |= FL_FRAMING_ERR;
+    } else fl |= FL_FRAMING_ERR;
+    if (!complete) fl |= FL_TRUNCATED;
+    if (len) emit_b(d, d->edge_t[0], DIR_READER, data, len, fl);
+    d->ne = 0;
+}
+
+static void b_finish_tag(b_dec_t *d, bool complete)
+{
+    d->t_active = false;
+    unsigned i = 0, z = 0, o = 0, nb = d->t_nb;
+    const uint8_t *bt = d->t_bits;
+    while (i < nb && bt[i] == 0) { i++; z++; }
+    while (i < nb && bt[i] == 1) { i++; o++; }
+    uint8_t data[PF_MAXBYTES], fl = 0; unsigned len = 0;
+    if (z < 9 || o < 2) fl |= FL_FRAMING_ERR;
+    while (i + 10 <= nb && len < PF_MAXBYTES) {
+        if (bt[i] != 0) { fl |= FL_FRAMING_ERR; break; }
+        if (bt[i + 9] != 1) break;                                                 /* stop bit 0: end of frame */
+        unsigned v = 0; for (unsigned b = 0; b < 8; b++) v |= (unsigned)bt[i + 1 + b] << b;
+        data[len++] = (uint8_t)v; i += 10;
+    }
+    if (!complete) fl |= FL_TRUNCATED;
+    if (len) emit_b(d, d->t_start, DIR_TAG, data, len, fl);
+}
+
+void b_feed_word(b_dec_t *d, uint16_t w)
+{
+    unsigned type = w >> 13, pl = w & 0x1FFF;
+    switch (type) {
+    case 0: {                                                                      /* sync: payload = n[14:2] */
+        uint32_t ts = (uint32_t)pl << 2;
+        if (!d->have_sync) { d->sync_full = ts; d->have_sync = true; }
+        else { uint32_t nf = (d->sync_full & ~0x7FFFu) | ts; if (nf < d->sync_full) nf += 0x8000; d->sync_full = nf; }
+        break; }
+    case 2: case 3: {                                                              /* reader edge */
+        if (!d->have_sync) break;
+        uint32_t t = unwrap13(d, (uint16_t)pl); uint8_t dir = type & 1;
+        if (d->ne && t - d->last_edge_t > 40 * ETU) b_finish_reader(d, false);       /* long gap inside a frame: truncated */
+        if (d->ne == 0 && dir != 0) break;                                           /* a frame starts with a falling edge */
+        if (d->ne < B_MAXEDGE) { d->edge_t[d->ne] = t; d->edge_d[d->ne] = dir; d->ne++; }
+        d->last_edge_t = t;
+        if (dir == 1 && d->ne >= 5 && t - d->edge_t[d->ne - 2] >= 9 * ETU) b_finish_reader(d, true);   /* rising edge after >= 9 etu low: EOF */
+        break; }
+    case 4:                                                                        /* tag SOF */
+        if (!d->have_sync) break;
+        if (d->t_active) b_finish_tag(d, false);
+        d->t_active = true; d->t_start = unwrap13(d, (uint16_t)pl); d->t_nb = 0;
+        break;
+    case 5:
+        if (d->t_active) for (int i = 7; i >= 0 && d->t_nb < B_MAXBITS; i--) d->t_bits[d->t_nb++] = (pl >> i) & 1;
+        break;
+    case 6:
+        if (d->t_active) {
+            unsigned nb = (pl >> 8) & 0xF, acc = pl & 0xFF;
+            for (int i = (int)nb - 1; i >= 0 && d->t_nb < B_MAXBITS; i--) d->t_bits[d->t_nb++] = (acc >> i) & 1;
+            b_finish_tag(d, true);
+        }
+        break;
+    default: break;
+    }
+}
+
+void b_reset_time(b_dec_t *d)
+{
+    d->ne = 0; d->t_active = false;
+    d->sync_full = 0; d->have_sync = true;
+}
+
+void b_flush(b_dec_t *d)
+{
+    if (d->ne) b_finish_reader(d, false);
+    if (d->t_active) b_finish_tag(d, false);
+}
