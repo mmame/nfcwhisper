@@ -27,3 +27,19 @@ car, win = RH.run(codes)
 open(out + "/vec_after.hex", "w").write("\n".join("%x" % c for c in car) + "\n")
 open(out + "/vec_rwin.hex", "w").write("\n".join("%x" % c for c in win) + "\n")
 print("reader pause windows", int(win.sum()), "of", len(win))
+
+# expected SPI words of top_sniffer in mode A: window j of the tag stream = reader/tag window 16 + j
+words = []
+for g in range(len(ticks) // 8):
+    word = 0
+    for b in range(2):
+        j0 = g * 8 + b * 4
+        byte = 0
+        for i in range(4):
+            byte = (byte << 1) | (1 - int(win[16 + j0 + i]))
+        for i in range(4):
+            byte = (byte << 1) | int(ticks[j0 + i])
+        word = (word << 8) | byte
+    words.append(word)
+open(out + "/vec_spi_words.hex", "w").write("\n".join("%04x" % w for w in words) + "\n")
+print("expected SPI words", len(words))

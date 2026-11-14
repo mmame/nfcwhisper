@@ -35,3 +35,21 @@ Experiment (not committed as code): the same top with 8-bit samples (top 8 of th
 (61 %), i.e. only about 90 LUT4 less, and 44 MHz maximum frequency. The tag detector port width was not narrowed in that run. Using 8 bits alone
 does not solve the budget and costs resolution; the larger savings have to come from architecture (sharing the delay line and accumulators,
 time-multiplexing the A/B paths since only one protocol is sniffed at a time).
+
+## Top level with FIFO and SPI (2026-11-14)
+
+* `rtl/event_pack.v` - mode A: per 4 windows a byte `{reader[3:0], tag[3:0]}`, two bytes per 16-bit word; mode B: reader edge words `{1, dir, time[13:0]}`
+  plus sync words `{0, n[15:1]}` every 8192 samples.
+* `rtl/fifo16.v` - 512 x 16 FIFO (first-word-fall-through, overflow flag). `rtl/spi_slave.v` - SPI mode 0, 16-bit words, commands: FIFO stream read,
+  register read, register write; everything in the 13.56 MHz domain (SCK below about 2.2 MHz; a faster internal clock/PLL would allow more).
+* `rtl/top_sniffer.v` - register file (mode, run, flush, margin, drop thresholds, IRQ level, id 0xA5, version), detector blocks, packer, FIFO, SPI.
+* `sim/tb_top_sniffer.v` - end-to-end test with an SPI master model: register write (run), 15536 ADC samples of the REQA/ATQA scenario, read id and level,
+  read 119 FIFO words over SPI. Result: **119 of 119 words identical** to the Python model (`model/gen_vectors.py`, `vec_spi_words.hex`).
+  Run: `iverilog -g2012 -DNSAMP=15536 -DNEXP=119 -o tb5.vvp ../rtl/*.v tb_top_sniffer.v && vvp tb5.vvp` from `sim/` after generating the vectors.
+  Mode B through the top level is not tested yet.
+
+**Place and route of `top_sniffer` fails** (nextpnr, `syn/top_sniffer.cst`): LUT4 1038 of 1152 (90 %), ALU 544, DFF 605, "unable to find legal placement
+for all cells". Yosys per-module numbers (LUT4 + ALU): reader_b_edge 212, iq_corr 158, tag_a_det 96, reader_a_det 92, event_pack 54, fifo16 46,
+top 37, spi_slave 20 (sum about 715; nextpnr adds pass-through LUTs in front of flip-flops, which is why its count is higher).
+Next steps are either optimisation (share the A/B paths, narrower accumulators, remove the 120-FF delay line by reusing the correlator samples) or a larger
+FPGA (not decided; a larger part means a new schematic symbol, pin map and layout).
