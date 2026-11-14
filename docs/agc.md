@@ -24,8 +24,21 @@ changed 5 times, never during activity, without hunting. The integer algorithm g
 Check against the signal chain model (`model/agc_plant.py`; per carrier amplitude A and gain: tag 1 % / tag 0.3 % / reader B 10 % / reader A, 1 = decoded):
 the gain chosen by the rule is, for every tested A, one of the best choices (e.g. A = 0.8 V: x11 decodes all four, x2 only reader A; A = 1.6 V: x4.3 all four, x2 misses tag 0.3 %;
 A = 3 V: x2 all four). A fixed gain of x2 would lose the weak tag and the type B reader for A below about 1.6 V. In this model a higher gain never hurt (the chain clips harmlessly); the
-limit T = 12 V comes from the amplifier output swing, not from the model. **Not verified:** the amplifier bandwidth at x11 (closed-loop bandwidth = gain-bandwidth product / 11, the COS2353
-datasheet was not read; it may attenuate the 847.5 kHz subcarrier), saturation recovery after the 100 % pauses, the real detector DC (diode drop, loading), and the ADC reference of the RSSI input.
+limit T = 12 V comes from the amplifier output swing, not from the model. **Amplifier (COSINE COS2353SR, datasheet read 2026-11-14):** unity-gain bandwidth 50 MHz (G = +1), slew rate 38 V/us, settling 0.1 % in 50 ns (2 V step), rail-to-rail input and output,
+2.5 mA per package, 8 nV/rtHz at 1 kHz, supply 2.5 to 5.5 V. With a first-order estimate (closed-loop bandwidth = GBW / noise gain):
+
+| gain | bandwidth | 847.5 kHz | 3rd harmonic (2.5 MHz) |
+|---|---|---|---|
+| x1 | 50 MHz | 0 dB, 1 deg | 0 dB |
+| x2 | 25 MHz | 0 dB, 2 deg | -0.04 dB |
+| x4.3 | 11.6 MHz | -0.02 dB, 4 deg | -0.2 dB |
+| x11 | 4.5 MHz | -0.15 dB, 11 deg | -1.2 dB |
+
+So the bandwidth does **not** limit the gain: the subcarrier passes at x11 with 0.15 dB loss. A +-1.5 V sine at 847.5 kHz needs 8 V/us, the slew rate is 38 V/us. The 13.56 MHz ripple of the
+detector (about 7 % of A with the 1 us time constant) is attenuated by only about a factor of 3 at x11 (4.5 MHz bandwidth): at A = 1 V that is about 0.25 V p-p at the output, harmless for
+the ADC but it adds to the headroom budget (it is one more reason for T = 12 V instead of a higher value). The output noise of the amplifier at x11 (about 0.2 mV rms in the bandwidth) is below
+the 1 mV assumed in the model. **Still not verified:** the overload recovery after the 100 % pauses (the datasheet gives no value; saturation of a rail-to-rail amplifier usually recovers within
+about a microsecond, this has to be measured), the real detector DC (diode drop, loading) and the ADC reference of the RSSI input.
 
 ## Which thresholds can be set?
 
