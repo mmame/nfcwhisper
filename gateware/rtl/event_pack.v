@@ -1,7 +1,9 @@
 // Packs detector outputs into 16-bit FIFO words. Own design.
-// Mode A (mode=0): per 16-sample window one reader bit (1 = carrier present) and one tag bit. Four windows -> byte
-//   {reader[3:0], tag[3:0]} (oldest window in the MSB, as in the Proxmark3 sniffer byte); two bytes -> one word {byte0, byte1}.
-//   Window 0 of the stream is the first window after the tag detector finished its calibration.
+// Mode A (mode=0): per 16-sample window one reader bit (1 = carrier present) and one tag bit. Seven windows -> word {2'b00, reader[6:0], tag[6:0]}
+//   (oldest window in the MSB). Window 0 of the stream is the first window after the tag detector finished its calibration.
+//   Idle suppression: a group without activity (all carrier, no tag) is sent as a normal word only for the first 5 groups after activity (the decoders need
+//   the silence to see the end of a frame); further idle groups are counted and sent as one gap word {2'b01, count[13:0]} (= count idle windows) before the next group
+//   with activity, or when 16380 windows were counted. Model: model/apack.py.
 // Mode B (mode=1): words {type[2:0], payload[12:0]}
 //   000 sync          payload = n[14:2], every 8192 samples (n = sample counter since start, n[12:0] = 0)
 //   010 / 011         reader edge falling / rising, payload = sample time[12:0]; the receiver places it within -4096 .. +4095 of the last sync time (events lag their time by < 64 samples)
@@ -29,13 +31,17 @@ module event_pack (
     output reg         wr_en,
     output reg  [15:0] wr_data
 );
-    reg [3:0]  rd_sr, tg_sr;
-    reg [2:0]  tcnt;
-    reg [7:0]  hold;
+    reg [6:0]  rd_sr, tg_sr;
+    reg [2:0]  tcnt, idle_run;
+    reg [13:0] idle_cnt;
+    reg        pend_v;
+    reg [15:0] pend_data;
     reg [15:0] n;
     reg        sync_pend;
     reg [15:0] sync_n;
-    wire [3:0] tg_n = {tg_sr[2:0], tick};
+    wire [6:0] tg_n = {tg_sr[5:0], tick};
+    wire       grp_idle = (rd_sr == 7'h7F) && (tg_n == 7'h00);
+    wire [15:0] grp_data = {2'b00, rd_sr, tg_n};
     // mode B state
     reg        sof_p, byte_p, end_p;
     reg [8:0]  sof_w;
@@ -47,18 +53,28 @@ module event_pack (
     always @(posedge clk) begin
         wr_en <= 1'b0;
         if (rst) begin
-            rd_sr <= 0; tg_sr <= 0; tcnt <= 0; hold <= 0; n <= 0; sync_pend <= 0; sync_n <= 0; wr_data <= 0;
+            rd_sr <= 0; tg_sr <= 0; tcnt <= 0; idle_run <= 0; idle_cnt <= 0; pend_v <= 0; pend_data <= 0; n <= 0; sync_pend <= 0; sync_n <= 0; wr_data <= 0;
             sof_p <= 0; byte_p <= 0; end_p <= 0; sof_w <= 0; bsr <= 0; byte_d <= 0; bcnt <= 0; end_nb_p <= 0; end_acc_p <= 0;
         end else begin
             n <= n + 16'd1;
             if (!mode) begin
-                if (win_valid) rd_sr <= {rd_sr[2:0], ~win_pause};
+                if (pend_v) begin wr_en <= 1'b1; wr_data <= pend_data; pend_v <= 1'b0; end
+                if (win_valid) rd_sr <= {rd_sr[5:0], ~win_pause};
                 if (tick_valid) begin
                     tg_sr <= tg_n;
-                    tcnt  <= tcnt + 3'd1;
-                    if (tcnt[1:0] == 2'd3) begin
-                        if (!tcnt[2]) hold <= {rd_sr, tg_n};
-                        else begin wr_en <= 1'b1; wr_data <= {hold, rd_sr, tg_n}; end
+                    if (tcnt != 3'd6) tcnt <= tcnt + 3'd1;
+                    else begin                                                // group of 7 windows complete
+                        tcnt <= 3'd0;
+                        if (grp_idle) begin
+                            if (idle_run != 3'd5) begin wr_en <= 1'b1; wr_data <= grp_data; idle_run <= idle_run + 3'd1; end
+                            else if (idle_cnt == 14'd16373) begin wr_en <= 1'b1; wr_data <= {2'b01, 14'd16380}; idle_cnt <= 14'd0; end
+                            else idle_cnt <= idle_cnt + 14'd7;
+                        end else begin
+                            idle_run <= 3'd0;
+                            if (idle_cnt != 14'd0) begin
+                                wr_en <= 1'b1; wr_data <= {2'b01, idle_cnt}; idle_cnt <= 14'd0; pend_v <= 1'b1; pend_data <= grp_data;
+                            end else begin wr_en <= 1'b1; wr_data <= grp_data; end
+                        end
                     end
                 end
             end else begin

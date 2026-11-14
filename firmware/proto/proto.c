@@ -139,12 +139,22 @@ static void a_window(a_dec_t *d, bool carrier, bool tick)
     }
 }
 
+/* idle windows (carrier present, no subcarrier) skipped by the FPGA: the first 40 are fed to the state machines (they finish frames after 25 idle windows),
+ * the rest only advances the window counter */
+static void a_gap(a_dec_t *d, uint32_t n)
+{
+    uint32_t k = n < 40 ? n : 40;
+    for (uint32_t i = 0; i < k; i++) a_window(d, true, false);
+    d->win += n - k;
+}
+
+/* word types: 00 = 7 windows {reader[6:0], tag[6:0]} (oldest window in the MSB), 01 = gap of n idle windows */
 void a_feed_word(a_dec_t *d, uint16_t w)
 {
-    for (int b = 0; b < 2; b++) {
-        uint8_t byte = (uint8_t)(w >> (b ? 0 : 8));
-        for (int i = 3; i >= 0; i--) a_window(d, (byte >> (4 + i)) & 1, (byte >> i) & 1);
-    }
+    unsigned type = w >> 14;
+    if (type == 1) { a_gap(d, w & 0x3FFFu); return; }
+    if (type != 0) return;
+    for (int i = 6; i >= 0; i--) a_window(d, (w >> (7 + i)) & 1, (w >> i) & 1);
 }
 
 void a_flush(a_dec_t *d)

@@ -30,7 +30,7 @@ and a gateware spec draft are in progress.
 | Placement | **stale**: automatic placement for the earlier part set (GW1NZ FPGA, 1.2 V regulator); after the FPGA change run *Update PCB* and place again (layout postponed) |
 | Copper pours, routing | **not done** (coil zone must stay free of copper on all layers) |
 | DRC | 326 "connection errors" (= unrouted), 4 intentional markers (see below), 1 netlist note |
-| Gateware / firmware | Verilog for type A and B (detectors, FIFO, SPI, level monitor) in `gateware/`, bit-exact simulation against the Python models; routes in AGM Supra (1713 of 2112 LUTs), not loaded on hardware; RP2040: only the gain control core (`firmware/agc/`, compiled for Cortex-M0+, not run on hardware), see `docs/agc.md` |
+| Gateware / firmware | Verilog for type A and B (detectors, FIFO, SPI, level monitor) in `gateware/`, bit-exact simulation against the Python models; routes in AGM Supra (1827 of 2112 LUTs), not loaded on hardware; RP2040: only the gain control core (`firmware/agc/`, compiled for Cortex-M0+, not run on hardware), see `docs/agc.md` |
 | Model | `model/`: Python signal-chain model + Proxmark3-style type A detector for comparison (first results in `docs/firmware-plan.md`, section 8) |
 
 ![PCB overview](docs/img/pcb_overview.png)

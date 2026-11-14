@@ -110,3 +110,12 @@ Supra: see the numbers in the README section on the type B demodulator (about 1.
   still bit-exact (16 edges). The Supra mapper reports two block RAMs (FIFO and delay line).
 * Supra result of the complete design: **LUTs 1713 of 2112 (81 %), registers 874, Fmax about 44 MHz at the 13.57 MHz constraint, bitstream generated**; mode A (119 SPI words) and mode B tests unchanged.
   The router fails somewhere above about 1700 LUTs because of the logic-tile packing, so little room is left; further blocks need savings elsewhere.
+
+
+## Idle suppression in mode A and 4096-sample sync words (2026-11-14)
+
+* `rtl/event_pack.v` mode A now packs **7 windows per word** `{2'b00, reader[6:0], tag[6:0]}` and suppresses idle periods: the first 5 idle groups after activity are sent (the decoders need them), further ones are counted
+  and sent as a gap word `{2'b01, count[13:0]}` before the next activity (or at 16380 windows). Model `model/apack.py`; the top-level test (`sim/tb_top_sniffer.v`, REQA/ATQA, 46 words) is bit-exact, a second
+  run with 300000 idle samples (6 words, including a maximum gap word of 16380) too (the testbench memory was enlarged to 524288 samples for that).
+* Mode B: sync words at n = 0 and every 4096 samples (before: 8192, none at n = 0); the receiver places the 13-bit event times within -4096 .. +4095 of the last sync. Test `sim/tb_top_sniffer_b.v` adapted (6 syncs, 0 errors).
+* Supra: **LUTs 1827 of 2112 (86 %), registers 903, Fmax about 46 MHz, bitstream generated** (the idle suppression costs about 120 LUTs).

@@ -22,7 +22,7 @@ typedef void (*pf_cb)(const pf_frame_t *f, void *user);
 uint16_t crc_a(const uint8_t *d, unsigned n);
 uint16_t crc_b(const uint8_t *d, unsigned n);
 
-/* ---- type A: per 16-sample window one reader bit (1 = carrier) and one tag bit; 4 windows per byte {reader[3:0], tag[3:0]}, 2 bytes per FIFO word ---- */
+/* ---- type A: per 16-sample window one reader bit (1 = carrier) and one tag bit; FIFO word 00: 7 windows {reader[6:0], tag[6:0]}, 01: gap of n idle windows ---- */
 #define A_MAXWIN 4096
 typedef struct {
     pf_cb cb; void *user;

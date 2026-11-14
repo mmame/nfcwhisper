@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 module tb_top_sniffer;
     reg clk = 0;
-    reg [9:0] mem [0:65535];
+    reg [9:0] mem [0:524287];
     reg [15:0] expw [0:1023];
     reg [9:0] adc_d;
     reg cs_n = 1, sck = 0, mosi = 0;

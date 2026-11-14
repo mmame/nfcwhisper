@@ -56,16 +56,8 @@ def run_a():
     car, win = RA.run(codes)
     ticks_arr, _ = H.run(np.abs(R_iq(codes)[0]) + np.abs(R_iq(codes)[1]))
     nt = len(ticks_arr)
-    words = []
-    for g in range(nt // 8):
-        w = 0
-        for b in range(2):
-            j0 = g * 8 + b * 4
-            byte = 0
-            for i in range(4): byte = (byte << 1) | (1 - int(win[16 + j0 + i]))
-            for i in range(4): byte = (byte << 1) | int(ticks_arr[j0 + i])
-            w = (w << 8) | byte
-        words.append(w)
+    import apack
+    words = apack.pack([1 - int(win[16 + j]) for j in range(nt)], ticks_arr)
     open(OUT + "/a_words.hex", "w").write(NL.join("%04x" % w for w in words) + NL)
     lines = []
     for rd, tg in A_TRANS:
