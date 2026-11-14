@@ -1,5 +1,5 @@
 // Top level (work in progress): ADC input, detector blocks, event packer, FIFO, SPI slave with a small register file.
-// Not yet included: type B tag (BPSK) demodulator, field clock input, timestamps for type A.
+// Not yet included: field clock input, timestamps for type A, type B tag phase tracking.
 // Registers (SPI): 0 ctrl {bit2 flush (self clearing), bit1 run, bit0 mode: 0 = A, 1 = B}   1 margin (default 4)
 //   2 FIFO level [7:0]   3 {overflow, 6'b0, level[8]}   4 id = 0xA5   5 drop_on (x4 -> 10 bit, default 32)
 //   6 drop_off (x4, default 16)   7 irq level in words (default 32)   8 gateware version
@@ -57,8 +57,8 @@ module top_sniffer (
     end
 
     // detector blocks
-    wire [14:0] amp; wire amp_v;
-    iq_corr #(.W(10)) u_iq (.clk(clk), .rst(rst_d), .sample(s), .amp(amp), .valid(amp_v));
+    wire [14:0] amp; wire amp_v; wire signed [14:0] wi, wq;
+    iq_corr #(.W(10)) u_iq (.clk(clk), .rst(rst_d), .sample(s), .amp(amp), .valid(amp_v), .i_out(wi), .q_out(wq));
     wire tick, tick_v, cal_t; wire [14:0] thr;
     tag_a_det u_tag (.clk(clk), .rst(rst_d), .margin(r_margin), .amp(amp), .valid(amp_v), .tick(tick), .tick_valid(tick_v), .calibrated(cal_t), .thr(thr));
     wire car, wp, wp_v, cal_r;
@@ -66,10 +66,21 @@ module top_sniffer (
     wire ev_v, ev_d, cal_b; wire [15:0] ev_t;
     reader_b_edge #(.W(10)) u_rb (.clk(clk), .rst(rst_d), .sample(s), .edge_valid(ev_v), .edge_dir(ev_d), .edge_time(ev_t), .calibrated(cal_b));
 
+    reg [6:0] hold_cnt;                           // 56 windows (about 7 etu = the minimum TR0 guard time) after every reader edge
+    always @(posedge clk) begin
+        if (rst_d) hold_cnt <= 7'd0;
+        else if (ev_v) hold_cnt <= 7'd56;
+        else if (amp_v && hold_cnt != 7'd0) hold_cnt <= hold_cnt - 7'd1;
+    end
+    wire t_sof, t_bit, t_bitv, t_end; wire [8:0] t_sofw; wire [3:0] t_endnb; wire [7:0] t_endacc;
+    tag_b_demod u_tb (.clk(clk), .rst(rst_d), .win_valid(amp_v), .wi(wi), .wq(wq), .tick_valid(tick_v), .tick(tick), .hold(hold_cnt != 7'd0),
+                      .sof_ev(t_sof), .sof_win(t_sofw), .bit_ev(t_bit), .bit_val(t_bitv), .end_ev(t_end), .end_nb(t_endnb), .end_acc(t_endacc));
+
     // packer -> FIFO -> SPI
     wire wr_en; wire [15:0] wr_data;
     event_pack u_pk (.clk(clk), .rst(rst_d), .mode(mode), .win_valid(wp_v), .win_pause(wp), .tick_valid(tick_v), .tick(tick),
-                     .ev_valid(ev_v), .ev_dir(ev_d), .ev_time(ev_t), .wr_en(wr_en), .wr_data(wr_data));
+                     .ev_valid(ev_v), .ev_dir(ev_d), .ev_time(ev_t),
+                     .sof_ev(t_sof), .sof_win(t_sofw), .bit_ev(t_bit), .bit_val(t_bitv), .end_ev(t_end), .end_nb(t_endnb), .end_acc(t_endacc), .wr_en(wr_en), .wr_data(wr_data));
     wire f_rd; wire [15:0] f_dout;
     fifo16 #(.AW(9)) u_fifo (.clk(clk), .rst(rst_p), .clear(~run | r_ctrl[2]), .wr_en(wr_en), .wr_data(wr_data), .rd_en(f_rd),
                              .rd_data(f_dout), .level(level), .empty(f_empty), .overflow(f_ovf));

@@ -7,7 +7,9 @@ module iq_corr #(
     input  wire         rst,
     input  wire [W-1:0] sample,     // unsigned ADC code, one per clock
     output reg  [W+4:0] amp,        // |I|+|Q| of the last complete window
-    output reg          valid
+    output reg          valid,
+    output reg signed [W+4:0] i_out, // signed I and Q of the last complete window (valid together with 'amp')
+    output reg signed [W+4:0] q_out
 );
     reg [3:0] cnt;
     reg signed [W+4:0] acc_i, acc_q;
@@ -23,10 +25,11 @@ module iq_corr #(
     always @(posedge clk) begin
         valid <= 1'b0;
         if (rst) begin
-            cnt <= 4'd0; acc_i <= 0; acc_q <= 0; amp <= 0;
+            cnt <= 4'd0; acc_i <= 0; acc_q <= 0; amp <= 0; i_out <= 0; q_out <= 0;
         end else begin
             if (cnt == 4'd15) begin
                 amp   <= ai + aq;
+                i_out <= ni; q_out <= nq;
                 valid <= 1'b1;
                 acc_i <= 0; acc_q <= 0;
             end else begin

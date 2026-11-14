@@ -160,3 +160,12 @@ Noise (added after the gain stage in the model, so output-referred): at x2 the l
 and more still works. Consequence: the gateware needs an edge-based reader decoder for type B (the PM3 form is not usable), and
 the noise at the ADC input has to be measured on the real board to choose the gain. Not covered: ASK edges with ringing, tag
 response overlap, real AC-coupling values.
+
+### 8.4 Type B tag demodulator in the gateware (2026-11-14)
+
+`tag_b_demod` implements the BPSK path of the plan (see `gateware/README.md`): reference phase from the unmodulated burst, SOF found by a dot product, one decision per ETU.
+Model results (`model/run_b_tag2.py`, guessed levels, ISO-like frame with 10+2 etu SOF): 0 errors of 92 ETU at tag modulation >= 3 % for all gains, down to 1 % from x2, 0.3 % at x11 only;
+robust against window alignment, up to 300 ppm sample-clock offset (1000 ppm fails: a phase tracker would be needed). Found in the combined reader+tag test: the decaying AC-coupling
+transient after reader edges keeps the subcarrier detector high for tens of windows and caused false locks; a 56-window hold-off after each reader edge fixes this (the ISO minimum guard
+time TR0 is about 57 windows). Firmware consequences: the FPGA delivers raw ETU decisions starting at the SOF (10 zeros, 2 ones, then start/data/stop bits); the RP2040 does byte
+framing, parity/CRC and the time stamps from sync words. Resource use in the AGM AGRV2KL48 flow: 1529 of 2112 LUTs for everything so far.

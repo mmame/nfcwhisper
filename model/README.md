@@ -15,5 +15,7 @@ and of the Proxmark3-style type-A detector, used to choose thresholds/gain and t
   fixed or decision-directed reference phase; prints BER.
 * `readerb.py`, `run_b_reader.py` - type B reader path: NRZ-L 10 % ASK generator (shaped edges) and an edge-based detector with
   automatic threshold; prints ETU errors over depth, gain and noise.
+* `tagb2.py`, `run_b_tag2.py`, `gen_vectors_bt.py`, `gen_vectors_bm.py` - ISO-like type B tag frame generator (SOF 10+2 etu, bytes with start/stop, EOF) and the integer
+  model of the gateware demodulator `tag_b_demod` (burst reference, SOF search, per-ETU decisions, `hold` input); vector generators for the Verilog testbenches.
 
 Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: tag-side ETU/SOF synchronisation (the BPSK test assumes known alignment), a combined A+B stream test, plots.

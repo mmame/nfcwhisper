@@ -3,7 +3,7 @@ d[n] = x[n]-x[n-12]; noise = max|d| over n=24..255 (idle); initial thr = 2*noise
 An edge: |d| > thr -> track the maximum |d| over 24 samples (trigger sample included), event time = time of max - 6, dead time until trigger+40."""
 
 
-def run(codes, margin=8):
+def run(codes, margin=8, emit=None):
     x = [int(c) for c in codes]
     n_s = len(x)
     d = [0] * n_s
@@ -21,6 +21,8 @@ def run(codes, margin=8):
                 if n + k < n_s and abs(d[n + k]) > best:
                     best, tb = abs(d[n + k]), n + k
             ev.append(((tb - 6) & 0xFFFF, 1 if d[tb] > 0 else 0))
+            if emit is not None:
+                emit.append(n + 23)                      # sample whose processing makes edge_valid pulse (one clock later)
             if first:
                 first = False
                 thr = max(best >> 1, noise + margin)

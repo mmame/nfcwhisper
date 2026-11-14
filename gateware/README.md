@@ -67,3 +67,23 @@ Two things had to be changed in the Verilog for the router: `reader_a_det` now u
 produced carry chains that `af.exe` could not route: "None dedicated carry chain" / "Out of order carry chain", reproduced and fixed with a small test module). Pause evaluation
 now starts with sample 257 instead of 256; `model/reader_a_hw.py` was adapted, all testbenches still match bit-exactly (A reader 971 windows, top level 119 SPI words).
 The nextpnr/GW1NZ numbers above are not comparable one to one: the Supra mapper reports 964 LUT4 for the same design before packing.
+
+
+## Type B tag demodulator (2026-11-14)
+
+* `rtl/tag_b_demod.v` - BPSK demodulator on the per-window I/Q values (`iq_corr` now also outputs signed `i_out`/`q_out`) and the tick of `tag_a_det`:
+  burst detection, reference vector from 6 windows of the unmodulated burst (reduced to 5 bit signed by shifts), SOF found by the dot product against the reference
+  (first window with `d < -T`), then one decision per ETU (8 windows). The reference set-up takes about 40 clocks, so the next 3 windows are dropped: a burst must last
+  at least 12 windows (ISO 14443-2 asks for far more). A `hold` input (56 windows after every reader edge, about the minimum TR0 guard time) suppresses false locks on the decaying
+  AC-coupling transients of the reader frame (found in the combined test: without it the demodulator produced spurious SOF/bit events inside the reader frame).
+* `rtl/event_pack.v` mode B words changed to `{type[2:0], payload[12:0]}`: 000 sync (n[14:2], every 8192 samples), 010/011 reader edge falling/rising (time[12:0]),
+  100 tag SOF (window index mod 512 times 16), 101 eight ETU decisions (oldest bit in the MSB), 110 end of frame (bit count and the remaining bits).
+* Tests, all bit-exact against the Python models: `sim/tb_tag_b_demod.v` (94 events of a 7-byte frame, 0 errors), `sim/tb_top_sniffer_b.v` (type B reader frame + tag frame through the
+  top level and SPI: 16 reader edges, 13 tag words, sync words, 0 errors; vectors from `model/gen_vectors_bm.py`), mode A top test unchanged (119 words).
+  Models: `model/tagb2.py` (frame generator and integer demodulator), `model/run_b_tag2.py` (sweeps): 0 bit errors of 92 for tag modulation 3 % and above at all gains,
+  1 % from gain x2, 0.3 % only at x11; sample-clock offset up to 300 ppm, fails at 1000 ppm (no phase tracking yet); alignment independent.
+* Supra (`supra/run_supra.sh`, now with this module): **LUTs 1529 of 2112 (72 %), registers 909 (43 %), Fmax about 50 MHz at 13.57 MHz, bitstream generated.**
+  The first versions of the demodulator did not fit (2045 LUTs) or failed in the router (signed 27-bit compare); the current one uses LSB-first shift-and-add with one adder,
+  in-place normalisation by single shifts, and no variable shifts. Remaining free: about 580 LUTs.
+* Known limits: no phase tracking (fixed reference from the burst), SOF accepts the first strongly negative window (grid error up to about 1/8 ETU), tag frames are not checked
+  for start/stop bits or CRC (the RP2040 does that), the reader-side `hold` delay is a guess, signal levels in the model are guesses.
