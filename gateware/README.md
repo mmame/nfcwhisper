@@ -99,3 +99,14 @@ The fixed reference vector of the type B demodulator failed at sample-clock offs
 shared multiplier, one more shift loop) runs in parallel to the accumulation of the next ETU; the last bit of a frame is delivered before the end event.
 Tests (bit-exact against `model/tagb2.py`): `sim/tb_tag_b_demod.v` with 100, 2000 and -3000 ppm (94 events, 0 errors each), `sim/tb_top_sniffer_b.v` (16 edges, 13 tag words), mode A unchanged.
 Supra: see the numbers in the README section on the type B demodulator (about 1.6k LUTs).
+
+
+## Level monitor for the gain control, re-arm bit, delay line in block RAM (2026-11-14)
+
+* `rtl/agc_mon.v` + registers 9 and 10 of `top_sniffer.v` (version 2), control bit 3 = re-arm: see `docs/agc.md`. Test `sim/tb_agc_mon.v` (model `model/agc_mon_model.py`, 21761 cycles with injected rail samples
+  and activity pulses): 0 errors. The module had to be made very small (4-bit clip counter, two interval flags instead of a 15-bit hold counter) because the AGRV2KL48 was nearly full:
+  with a first version (+140 LUTs) the place-and-route failed ("not enough logic tiles, 136 > 132").
+* `rtl/reader_b_edge.v`: the 12-sample delay line (120 flip-flops, which pack badly into the logic tiles) is now a 16 x 10 bit RAM with read-first behaviour (depth 11 plus the registered read gives x[n-12]);
+  still bit-exact (16 edges). The Supra mapper reports two block RAMs (FIFO and delay line).
+* Supra result of the complete design: **LUTs 1713 of 2112 (81 %), registers 874, Fmax about 44 MHz at the 13.57 MHz constraint, bitstream generated**; mode A (119 SPI words) and mode B tests unchanged.
+  The router fails somewhere above about 1700 LUTs because of the logic-tile packing, so little room is left; further blocks need savings elsewhere.

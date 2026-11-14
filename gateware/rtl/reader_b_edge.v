@@ -13,7 +13,11 @@ module reader_b_edge #(
     output reg          calibrated
 );
     localparam MARGIN = 8;
-    reg [W-1:0] dl [0:11];
+    reg [W-1:0] ram [0:15];                // delay line x[n-12] in a block RAM (read first), saves 120 flip-flops
+    reg [3:0]   ptr;
+    reg [W-1:0] dl_out;
+    integer j;
+    initial begin for (j = 0; j < 16; j = j + 1) ram[j] = 0; dl_out = 0; end
     reg [15:0]  n;
     reg [W:0]   noise, thr;
     reg [1:0]   st;                    // 0 idle, 1 measure, 2 dead
@@ -23,7 +27,7 @@ module reader_b_edge #(
     reg [15:0]  tbest;
     reg         first;
     integer k;
-    wire signed [W+1:0] d  = $signed({2'b00, sample}) - $signed({2'b00, dl[11]});
+    wire signed [W+1:0] d  = $signed({2'b00, sample}) - $signed({2'b00, dl_out});
     wire [W:0]          ad = d[W+1] ? -d[W:0] : d[W:0];
     wire                gt = ad > best;
     wire [W:0]          best_n  = gt ? ad : best;
@@ -31,15 +35,18 @@ module reader_b_edge #(
     wire [15:0]         tbest_n = gt ? n : tbest;
     wire [W:0]          noise_n = (n >= 24 && n <= 255 && ad > noise) ? ad : noise;
     wire [W:0]          nm      = noise_n + MARGIN;
+    always @(posedge clk) begin                // block RAM port: read the old value, write the new sample (no reset on the RAM or its output)
+        dl_out <= ram[ptr];
+        ram[ptr] <= sample;
+    end
     always @(posedge clk) begin
         edge_valid <= 1'b0;
         if (rst) begin
-            for (k = 0; k < 12; k = k + 1) dl[k] <= 0;
+            ptr <= 0;
             n <= 0; noise <= 0; thr <= {(W+1){1'b1}}; st <= 0; cnt <= 0; best <= 0; bdir <= 0; tbest <= 0;
             first <= 1; calibrated <= 0; edge_dir <= 0; edge_time <= 0;
         end else begin
-            dl[0] <= sample;
-            for (k = 1; k < 12; k = k + 1) dl[k] <= dl[k-1];
+            ptr <= (ptr == 4'd10) ? 4'd0 : ptr + 4'd1;
             n <= n + 16'd1;
             noise <= noise_n;
             if (!calibrated) begin
