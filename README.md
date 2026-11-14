@@ -23,7 +23,7 @@ and a gateware spec draft are in progress.
 
 | Area | State |
 |---|---|
-| Schematic | done, 5 pages; FPGA changed to the AGM AG10KL144 on 2026-11-14 (1.2 V and 2.5 V regulators, passive serial configuration by the RP2040, JTAG header); field-clock input (FIELD_CLK), software gain select (74HC4052), RSSI tap |
+| Schematic | done, 5 pages; FPGA changed to the AGM AG10KL144 on 2026-11-14 (1.2 V and 2.5 V regulators, passive serial configuration by the RP2040, no JTAG/SWD headers); field-clock input (FIELD_CLK), software gain select (74HC4052), RSSI tap |
 | PCB outline | 171.2 x 54 mm (ID-1 height, ~2x length), corner radius 3.18 mm |
 | Stack-up | 4 copper layers selected (dielectric values **not** reviewed) |
 | PCB coil | 4-turn rectangular spiral, ID-1 card size, rounded corners, feed pair on the right edge |

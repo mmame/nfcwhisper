@@ -25,7 +25,7 @@ RP2040 core (`+1V1`) comes from its own regulator. History: GW1NZ-LV1 (1.2 V cor
 | Function | FPGA pins | RP2040 |
 |---|---|---|
 | 13.56 MHz clock in (CLK2, PLL input) | 24 | - |
-| FIELD_CLK (CLK3, carrier comparator, not used by the gateware yet) | 25 | - |
+| FIELD_CLK (carrier comparator, plain I/O on the left package side, not used by the gateware yet) | 125 | - |
 | ADC data D0..D9 | 1, 2, 3, 7, 10, 11, 28, 30, 31, 32 | - |
 | ADC OTR, ADC clock (FPGA output) | 33, 34 | - |
 | SPI CS / SCK / MOSI / MISO / IRQ | 73, 74, 75, 76, 77 | GPIO17 / 18 / 19 / 16 / 20 |
