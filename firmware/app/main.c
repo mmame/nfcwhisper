@@ -98,7 +98,6 @@ int main(void)
     fpga_init();
     agc_init(&agc);
     printf("# RFIdSniffer sketch: FPGA id %02x version %02x\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION));
-    fpga_reg_write(REG_IRQ_LEVEL, 32);
     static uint16_t words[256];
     for (;;) {
         console();

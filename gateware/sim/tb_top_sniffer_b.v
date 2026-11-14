@@ -12,14 +12,14 @@ module tb_top_sniffer_b;
     top_sniffer dut (.clk(clk), .adc_d(adc_d), .adc_otr(1'b0), .adc_clk(adc_clk), .spi_cs_n(cs_n), .spi_sck(sck),
                      .spi_mosi(mosi), .spi_miso(miso), .irq(irq));
     always #37 clk = ~clk;
-    task xfer(input [15:0] tx, output [15:0] r);
+    task xfer(input [15:0] tx, output [15:0] r);     // SCK period 92 ns (10.8 MHz), MISO sampled at the rising edge
         integer b;
         begin
             r = 0;
             for (b = 15; b >= 0; b = b - 1) begin
-                mosi = tx[b]; repeat (3) @(posedge clk);
-                sck = 1;      r[b] = miso; repeat (3) @(posedge clk);
-                sck = 0;      repeat (3) @(posedge clk);
+                mosi = tx[b]; #46;
+                sck = 1; r[b] = miso; #46;
+                sck = 0;
             end
         end
     endtask
@@ -33,7 +33,7 @@ module tb_top_sniffer_b;
         fork
             begin cs_n = 0; repeat (6) @(posedge clk); xfer(16'h8003, rx); repeat (6) @(posedge clk); cs_n = 1; repeat (6) @(posedge clk); end   // run, mode B
         join_none
-        @(posedge dut.run);
+        @(negedge dut.rst_d);
         for (n = 1; n < `NSAMP + 80; n = n + 1) begin
             @(negedge clk); adc_d = (n < `NSAMP) ? mem[n] : mem[`NSAMP-1];
         end

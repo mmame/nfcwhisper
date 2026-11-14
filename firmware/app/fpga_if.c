@@ -7,7 +7,7 @@
 #define PIN_CS   17
 #define PIN_SCK  18
 #define PIN_MOSI 19
-#define SPI_HZ   2000000u          /* the FPGA samples SCK with 13.56 MHz: stay below about 2.2 MHz */
+#define SPI_HZ   8000000u          /* the FPGA samples SCK with 108.48 MHz (PLL): up to about 12 MHz possible, 8 MHz leaves margin */
 
 static void cs(int level) { gpio_put(PIN_CS, level); }
 

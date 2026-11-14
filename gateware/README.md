@@ -119,3 +119,22 @@ Supra: see the numbers in the README section on the type B demodulator (about 1.
   run with 300000 idle samples (6 words, including a maximum gap word of 16380) too (the testbench memory was enlarged to 524288 samples for that).
 * Mode B: sync words at n = 0 and every 4096 samples (before: 8192, none at n = 0); the receiver places the 13-bit event times within -4096 .. +4095 of the last sync. Test `sim/tb_top_sniffer_b.v` adapted (6 syncs, 0 errors).
 * Supra: **LUTs 1827 of 2112 (86 %), registers 903, Fmax about 46 MHz, bitstream generated** (the idle suppression costs about 120 LUTs).
+
+
+## SPI from the PLL clock (2026-11-14, gateware version 3)
+
+* **Two clock domains.** The detectors and the packer stay on the 13.56 MHz clock; the FIFO, the SPI slave and the register file run on the **108.48 MHz PLL clock** (8 x, generated with
+  `generate_pll pll1 -pll_type PLLVE -input_freq 13.56 -output_freqs {{108.48}} -fb_mode EXT_FEEDBACK`, files `supra/pll1.v`, `supra/pll1.ip`; the input is the global clock pin 2). SCK is oversampled,
+  so it can be up to about 12 MHz (8 MHz in the firmware) instead of 2 MHz: 16-bit words at 8 MHz are 500 k words/s against 121 k words/s of the type A stream.
+* **Crossings** (all in `rtl/top_sniffer.v`): packer words -> FIFO by a toggle plus a data holding register (16 FF; the first version without the holding register lost words that follow each other
+  directly, found by the testbench); run/mode (2 FF), margin and pause thresholds (1 FF, quasi static), re-arm (toggle, 3 FF), activity/clip/sequence status (2 FF).
+* **Simulation** uses `sim/pll1_model.v` (clkout0 = 8 x clkin, phase aligned, lock after 6 clocks); the testbenches run SCK at 10.8 MHz (period 92 ns). Both top-level tests pass bit-exactly
+  (A: 46 words, B: 16 edges and 13 tag words). Testbench change: the start of the detectors is now `negedge dut.rst_d` (it follows the run bit by a few slow clocks).
+* **Idle gap words count groups of 7 windows** now (a 12 bit counter instead of a 14 bit adder, saves LUTs); the IRQ level register was removed to save LUTs: **IRQ = FIFO holds at least 32 words** (register 7 reads 32).
+* **Space (Supra): LUTs 1791 of 2112 (84 %), registers 958, PLL 1 of 1, bitstream generated.** The first version of the two-clock design did not fit (2 to 6 logic slices too many, the packer
+  counts lonely flip-flops as slices): it was brought back by the group counter, one synchroniser stage for the thresholds and the fixed IRQ level. About 320 LUTs are left, but the packing limit is
+  reached with little margin.
+* **Timing (Supra, typical corner):** the 13.56 MHz domain Fmax 41 MHz, the **108.5 MHz domain Fmax only about 121 MHz (setup slack about 1 ns)**, slow -> fast crossing setup slack 1.7 ns. The report also lists a
+  hold violation of -2.1 ns for fast -> slow paths; these are the asynchronous quasi-static control signals (flip-flop to flip-flop, the value is either the old or the new one, no correctness issue by design), but the
+  constraint is not declared: a false-path or asynchronous clock group could not be added to the SDC because the generated clock is only created later by Supra (`Can not find clock u_pll|pll1|clkout0`).
+  If the fast domain timing turns out too tight on the real chip, a PLL factor of 6 (81 MHz, SCK up to about 13 MHz) is the fallback.

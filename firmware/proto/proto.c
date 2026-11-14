@@ -148,11 +148,11 @@ static void a_gap(a_dec_t *d, uint32_t n)
     d->win += n - k;
 }
 
-/* word types: 00 = 7 windows {reader[6:0], tag[6:0]} (oldest window in the MSB), 01 = gap of n idle windows */
+/* word types: 00 = 7 windows {reader[6:0], tag[6:0]} (oldest window in the MSB), 01 = gap of n idle groups of 7 windows */
 void a_feed_word(a_dec_t *d, uint16_t w)
 {
     unsigned type = w >> 14;
-    if (type == 1) { a_gap(d, w & 0x3FFFu); return; }
+    if (type == 1) { a_gap(d, (uint32_t)(w & 0x3FFFu) * 7u); return; }      /* the count is in groups of 7 windows */
     if (type != 0) return;
     for (int i = 6; i >= 0; i--) a_window(d, (w >> (7 + i)) & 1, (w >> i) & 1);
 }

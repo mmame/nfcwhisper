@@ -12,15 +12,15 @@
 ## SPI protocol (gateware/rtl/spi_slave.v)
 
 16-bit words, mode 0, MSB first, CS low for a whole transaction. First word = command: `00..` FIFO read (all following words are FIFO words, 0 if empty), `01aa aaaa ----`
-register read (next word = value), `10aa aaaa dddddddd` register write. The FPGA samples SCK with its 13.56 MHz clock, so SCK must stay below about 2.2 MHz (firmware: 2 MHz).
+register read (next word = value), `10aa aaaa dddddddd` register write. The FPGA samples SCK with its 108.48 MHz PLL clock, so SCK can be up to about 12 MHz (firmware: 8 MHz).
 Registers: `firmware/app/fpga_if.h` (ctrl, margin, FIFO level, id 0xA5, pause thresholds, IRQ level, version 2, activity/seq, clip count).
 
 ## Word formats (gateware/rtl/event_pack.v)
 
 * **Mode A:** `{type[1:0], payload[13:0]}`: type 00 = **7 windows** `{reader[6:0], tag[6:0]}` (oldest window in the MSB; per 16-sample window one reader bit, 1 = carrier present, and one tag bit = subcarrier seen);
-  type 01 = **gap** of `count` idle windows (carrier present, no subcarrier) that the FPGA did not send. Idle suppression: the first 5 idle groups after activity are sent normally (the decoders need
-  the silence to see the end of a frame), further idle groups are only counted and announced by one gap word before the next group with activity (or after 16380 windows). Time = window index
-  (data word = 7 windows, gap word = count windows) * 16 samples, valid as long as the FIFO did not overflow (register 3 bit 7). Model: `model/apack.py`.
+  type 01 = **gap** of `count` idle groups of 7 windows (carrier present, no subcarrier) that the FPGA did not send. Idle suppression: the first 5 idle groups after activity are sent normally (the decoders need
+  the silence to see the end of a frame), further idle groups are only counted and announced by one gap word before the next group with activity (or after 2340 groups). Time = window index
+  (data word = 7 windows, gap word = count * 7 windows) * 16 samples, valid as long as the FIFO did not overflow (register 3 bit 7). Model: `model/apack.py`.
 * **Mode B:** `{type[2:0], payload[12:0]}`: 000 sync (payload = n[14:2], at n = 0 and every 4096 samples), 010/011 reader edge falling/rising (time modulo 8192), 100 tag SOF (window index modulo 512 times 16),
   101 eight tag ETU decisions, 110 end of the tag frame (bit count, remaining bits). The decoder places the 13-bit times within -4096 .. +4095 of the last sync time.
 
@@ -43,13 +43,11 @@ These vectors have no noise on the word level beyond what the models produce, no
 
 ## Open problems
 
-1. **SPI throughput in type A mode (reduced, not solved).** Without suppression the stream was 105.9 k words/s = 1.69 Mbit/s against 2 Mbit/s of SCK. Idle suppression (done, gateware version 2) removes the
-   idle periods: in the test transactions the word count fell from 353 to 334 for a dense sequence of four transactions with short gaps and from 119 to 46 for a single REQA/ATQA exchange, and a
-   completely idle field produces 6 words for 300000 samples. During activity the rate is now 121 k words/s (7 windows per word) = 1.94 Mbit/s, i.e. about the capacity of a 2 MHz SCK: bursts have to be absorbed by the FIFO
-   (512 words = 4.2 ms of continuous activity; a long frame of 256 bytes lasts about 20 ms and would overflow it unless the SPI keeps up). Still needed: DMA reads in `fpga_if.c`, and for margin a faster SCK
-   (the SPI logic from the PLL clock, with a clock domain crossing) or a denser word for activity.
+1. **SPI throughput in type A mode (solved in the gateware, DMA still to do).** The type A stream is at most 121 k words/s (7 windows per word) during activity and almost nothing in idle periods (idle suppression).
+   The SPI logic of the FPGA now runs from the 108.48 MHz PLL clock, SCK up to about 12 MHz: 8 MHz = 500 k words/s, four times the peak rate. The blocking SDK calls in `fpga_if.c` are still too slow
+   at that rate (about 2 us per word without DMA): a DMA read in bursts is needed. The register 7 / IRQ level is fixed at 32 words. Details and the timing margin of the fast domain: `gateware/README.md`.
 2. **Time base:** type A has none, type B restarts at 0 when the detectors are re-armed (gain change); the firmware has to add an epoch offset. A common time base would help to correlate A and B or to log.
 3. **Pins:** the NRST/programming pins (GPIO21/22/26) are untested; the RP2040 as programmer needs an AGM-compatible debug protocol (not known).
 4. **USB:** only a text console is sketched; a binary protocol with frame records, config commands and a PCAP/Wireshark export are still to be defined.
-5. **Resource limit:** the AGRV2KL48 is at 80 % of its LUTs; idle suppression or a faster SPI clock in the gateware needs LUTs (a few tens).
+5. **Resource limit:** the AGRV2KL48 is at 84 % of its LUTs and the router stops at about this level (logic tile packing); every new function has to be paid for with savings elsewhere.
 6. The decoders were tested with the model's signals only: tolerances (window grid jitter of one window, merged pauses, tag SOF alignment) have to be checked with real recordings.

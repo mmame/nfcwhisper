@@ -3,7 +3,7 @@
 //   (oldest window in the MSB). Window 0 of the stream is the first window after the tag detector finished its calibration.
 //   Idle suppression: a group without activity (all carrier, no tag) is sent as a normal word only for the first 5 groups after activity (the decoders need
 //   the silence to see the end of a frame); further idle groups are counted and sent as one gap word {2'b01, count[13:0]} (= count idle windows) before the next group
-//   with activity, or when 16380 windows were counted. Model: model/apack.py.
+//   with activity, or when 2340 groups (16380 windows) were counted; the count is in groups of 7 windows. Model: model/apack.py.
 // Mode B (mode=1): words {type[2:0], payload[12:0]}
 //   000 sync          payload = n[14:2], every 8192 samples (n = sample counter since start, n[12:0] = 0)
 //   010 / 011         reader edge falling / rising, payload = sample time[12:0]; the receiver places it within -4096 .. +4095 of the last sync time (events lag their time by < 64 samples)
@@ -33,7 +33,7 @@ module event_pack (
 );
     reg [6:0]  rd_sr, tg_sr;
     reg [2:0]  tcnt, idle_run;
-    reg [13:0] idle_cnt;
+    reg [11:0] idle_cnt;                // idle groups (7 windows each)
     reg        pend_v;
     reg [15:0] pend_data;
     reg [15:0] n;
@@ -67,12 +67,12 @@ module event_pack (
                         tcnt <= 3'd0;
                         if (grp_idle) begin
                             if (idle_run != 3'd5) begin wr_en <= 1'b1; wr_data <= grp_data; idle_run <= idle_run + 3'd1; end
-                            else if (idle_cnt == 14'd16373) begin wr_en <= 1'b1; wr_data <= {2'b01, 14'd16380}; idle_cnt <= 14'd0; end
-                            else idle_cnt <= idle_cnt + 14'd7;
+                            else if (idle_cnt == 12'd2339) begin wr_en <= 1'b1; wr_data <= {2'b01, 14'd2340}; idle_cnt <= 12'd0; end
+                            else idle_cnt <= idle_cnt + 12'd1;
                         end else begin
                             idle_run <= 3'd0;
-                            if (idle_cnt != 14'd0) begin
-                                wr_en <= 1'b1; wr_data <= {2'b01, idle_cnt}; idle_cnt <= 14'd0; pend_v <= 1'b1; pend_data <= grp_data;
+                            if (idle_cnt != 12'd0) begin
+                                wr_en <= 1'b1; wr_data <= {2'b01, 2'b00, idle_cnt}; idle_cnt <= 12'd0; pend_v <= 1'b1; pend_data <= grp_data;
                             end else begin wr_en <= 1'b1; wr_data <= grp_data; end
                         end
                     end
