@@ -66,3 +66,31 @@ based *(not verified)*) and the Supra flow are new for this project, a dependenc
 
 Get the AGM Supra tool and the AG32 documentation for the FPGA/MCU interface (SDK examples), synthesise `iq_corr` + detectors in Supra to see the real LUT
 numbers, and decide between B and C only then. Option A remains the fallback without any hardware change.
+
+## Option B in detail (check of 2026-11-14, after option C was dropped for availability reasons)
+
+Availability (web snapshot, not a reliable stock figure):
+* LCSC C41397168 (AGRV2KL48, LQFP-48 7x7): 174 pieces in stock, 1.84 USD at 1 piece to 1.12 USD at 1000+, tray of 250. Chipmall: 51 pieces. One distributor via RFQ: 119 pieces.
+* JLCPCB lists the part under a different number (C9900044963) as "unavailable for purchase, usable for assembly" with 0 stock, i.e. JLCPCB assembly of this chip is
+  unclear and would have to be asked (consigned parts or other assembly service). Single manufacturer (AGM), stocks in the low hundreds.
+  Compared with the GW1NZ (about 489 pieces seen earlier) that is the same order of magnitude, not a clear improvement.
+
+Programming and board circuit:
+* AGM's guide (2023-05-14) programs the AGRV2K with a **J-Link or AGM DAP-Link (CMSIS-DAP) from Supra, Tools > Program, BIN file**, device ID check 40200001. The USB-Blaster path is
+  *not* for the AGRV2K. The page does not name the interface (SWD or JTAG), the pin assignment or the needed resistors, so a header with TMS, TCK, NRST, 3V3 and GND
+  is a reasonable guess *(not verified)*.
+* The bitstream is stored in the chip's own flash (instant-on). The RP2040 no longer has to load a bitstream at boot, which removes the Gowin JTAG/RECONFIG/DONE/READY wiring.
+  Programming the chip from the RP2040 itself would need AGM's protocol *(not documented, not verified)*; during development an external DAP-Link/J-Link on a header is the documented way.
+
+Tool chain (forum reports, partly one user's opinion):
+* Supra: download from a Baidu share or an archive.org mirror (unofficial, verify before running), a licence file is imported into Supra. The native flow uses Yosys for synthesis (forum),
+  but users report place-and-route errors and a missing-file error in the native flow with Supra 2025.03, and a working combination of Supra 2023.02 with Quartus 13.1 (Standard edition required,
+  Lite does not work). Verilog is the safe language; VHDL/SystemVerilog only through Quartus. IP such as the PLL was optimised away by Quartus in one report.
+* No fmax numbers other than the slice timing table in the datasheet; the claim "13.56 MHz is easy" rests on the LUT/routing delays (about 2 to 3 ns per level).
+* I have not installed or run Supra. Whether `iq_corr` and the detectors synthesise in it, and the real LUT count, is unknown.
+
+Pin plan on the LQFP-48 (proposal only): the 13.56 MHz oscillator on pin 2 (the only clock pin), ADC data D0..D9 and OTR, ADC clock out, 5 SPI pins, FIELD_CLK, 4 spares on the
+remaining 32 user pins; NC pins 3 to 6 stay open.
+
+Verdict: electrically and pin-wise option B fits and removes the 1.2 V rail. The risks are the tool chain (Supra maturity, unofficial download, Quartus dependency in the fallback flow),
+programming from the RP2040 (undocumented) and JLCPCB assembly availability. A cheap way to reduce the main risk before touching the schematic: synthesise the existing Verilog in Supra.
