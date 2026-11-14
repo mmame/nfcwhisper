@@ -192,3 +192,22 @@ Result (frames without any bit error; 5 seeds at CNR 80 dB, single runs at 70/90
   as a carrier squarer for a carrier-locked clock.
 * Not modelled: strong interferers, finite analog band-pass, real carrier tracking (the NCO uses the exact carrier frequency), ADC input bandwidth, reader-side signals, clipping,
   analog front-end noise beyond the CNR assumption. The detector chain was only tried with three fixed gains and the present time constants (no tuning), so its limit may move.
+
+### 8.6 Cheap direct sampling without DSP (2026-11-14, `model/directrf_cheap.py`, `chain4` in `model/directrf.py`)
+
+Variant for the present hardware family: ADC clock 18.08 MHz = 4/3 fc (from the one PLL of an AGRV2K, or a special oscillator), the carrier folds to fs/4, so the mixer is
+(1,0,-1,0)/(0,1,0,-1) (additions only), the sum of 4 samples (3 carrier periods) gives I/Q at 4.52 MS/s, magnitude exact or max + min/2 or |I|+|Q|; the same decoder follows.
+Frames decoded without any bit error (5 seeds, CNR 80 dB):
+
+| m | 10 bit ADC | 12 bit | 14 bit |
+|---|---|---|---|
+| 1 % | 5/5 (exact or max+min/2 magnitude; |I|+|Q| fails) | 5/5 | 5/5 |
+| 0.3 % | 0/5 | 5/5 | 5/5 |
+| 0.1 % | 0/5 | 0/5 | 0/5 |
+
+* With a 10 bit ADC (MS9280) this variant is no better than the diode detector chain (both stop at about 1 %); the quantisation noise of the 10 bit ADC with the carrier near full scale
+  dominates (idle noise 2.0 codes against 0.4 for 14 bit). With 12 bit it reaches 0.3 %, the same as the ideal direct chain with the long FIR.
+* Jitter of the PLL clock (20 to 100 ps) and a small FIR on I/Q (7 to 15 taps, 6 bit coefficients) change little. Interpolation to the 13.56 MS/s grid is a modelling shortcut (an ideal FFT resampling gives
+  the same result); the real decoder would work at 4.52 MS/s with a different window length (the subcarrier period is 5.33 samples, not an integer).
+* Conclusion of 8.5 and 8.6: the gain of direct sampling comes from the ADC resolution (12 bit) and the narrow digital filter, not from the FPGA; an XC6SLX9 is not needed for it.
+  Whether about 10 dB of sensitivity matters depends on the real signal levels, which are unknown until the board is measured.

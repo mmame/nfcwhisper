@@ -19,5 +19,6 @@ and of the Proxmark3-style type-A detector, used to choose thresholds/gain and t
   model of the gateware demodulator `tag_b_demod` (burst reference, SOF search, per-ETU decisions, `hold` input); vector generators for the Verilog testbenches.
 * `directrf.py`, `directrf_seeds.py` - comparison of three receive chains at RF level behind the same type B tag decoder: diode peak detector (present hardware idea),
   direct sampling (N bit ADC at 19.7 MHz, jitter, digital I/Q mixing) and a 1-bit comparator with white dither (best case). Same RF signal for all (carrier, load modulation, band-limited noise).
+* `directrf_cheap.py` - the cheap direct-sampling chain (fs = 18.08 MS/s, fs/4 mixer, integer I/Q) against the detector chain.
 
 Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: tag-side ETU/SOF synchronisation (the BPSK test assumes known alignment), a combined A+B stream test, plots.

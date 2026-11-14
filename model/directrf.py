@@ -116,6 +116,46 @@ def chain3(x, n13, A, rng, ppm=30, offset_mv=1.0, step=2):
     return env_to_codes(env, FC, n13, env[100:200].mean() + 1e-9, K=300.0)
 
 
+FS4 = FSIM / 12                   # 18.08 MHz = 4/3 fc: the carrier folds to fs/4 (the mixer needs no multiplier)
+
+
+def chain4(x, n13, A, rng, bits_adc=10, jitter_ps=50.0, magnitude="l1", resample="linear", fir_taps=0, fir_cut=1.3e6, coef_bits=6):
+    """Cheap direct sampling: N bit ADC at 18.08 MS/s (clock from a PLL, jitter), mixer at fs/4 with (1,0,-1,0)/(0,1,0,-1), sum of 4 samples (3 carrier
+    periods) per I/Q pair at 4.52 MS/s, magnitude |I|+|Q| (l1) or max + min/2 (mm) or exact; all in integers up to the magnitude."""
+    xs = x[::12].copy()
+    dx = np.gradient(xs) * FS4
+    xs = xs + dx * rng.normal(0, jitter_ps * 1e-12, len(xs))
+    q = 1.0 / (2 ** bits_adc)
+    codes = np.clip(np.round(xs / q), -(2 ** (bits_adc - 1)), 2 ** (bits_adc - 1) - 1).astype(np.int64)
+    m4 = len(codes) // 4
+    c = codes[:m4 * 4].reshape(m4, 4)
+    I = c[:, 0] - c[:, 2]
+    Q = c[:, 1] - c[:, 3]
+    if fir_taps:                                       # small low-pass on I and Q (coefficients rounded to coef_bits bits: shift-and-add friendly)
+        h = lowpass_fir(FS4 / 4, fir_cut, fir_taps)
+        hq = np.round(h * (2 ** coef_bits)) / (2 ** coef_bits)
+        hq = hq / hq.sum()
+        pad = fir_taps
+        I = np.convolve(np.concatenate([np.full(pad, I[:20].mean()), I, np.full(pad, I[-20:].mean())]), hq, mode="same")[pad:-pad]
+        Q = np.convolve(np.concatenate([np.full(pad, Q[:20].mean()), Q, np.full(pad, Q[-20:].mean())]), hq, mode="same")[pad:-pad]
+    if magnitude == "l1":
+        env = np.abs(I) + np.abs(Q)
+    elif magnitude == "mm":
+        a, b = np.abs(I), np.abs(Q)
+        env = np.maximum(a, b) + np.minimum(a, b) // 2
+    else:
+        env = np.hypot(I, Q)
+    env = env.astype(float)
+    if resample == "fft":                              # ideal band-limited 3x upsampling to 13.56 MS/s (modelling shortcut, separates resampling losses)
+        n_in = len(env)
+        E = np.fft.rfft(env)
+        Z = np.zeros(3 * n_in // 2 + 1, dtype=complex)
+        Z[:len(E)] = E
+        up = np.fft.irfft(Z, 3 * n_in) * 3
+        return env_to_codes(up, FC, n13, max(env[50:100].mean(), 1e-9), K=4000.0)
+    return env_to_codes(env, FS4 / 4, n13, max(env[50:100].mean(), 1e-9), K=4000.0)
+
+
 def run(ms=(0.001, 0.003, 0.01, 0.03, 0.1), cnrs=(70, 90)):
     rows = []
     for cnr in cnrs:
