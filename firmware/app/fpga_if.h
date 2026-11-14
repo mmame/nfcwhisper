@@ -6,8 +6,9 @@
 #ifndef FPGA_IF_H
 #define FPGA_IF_H
 #include <stdint.h>
+#include <stdbool.h>
 
-/* register map of gateware version 3 (gateware/rtl/top_sniffer.v) */
+/* register map of gateware version 4 (gateware/rtl/top_sniffer.v) */
 enum {
     REG_CTRL      = 0,   /* bit0 mode (0 = A, 1 = B), bit1 run, bit2 flush FIFO (pulse), bit3 re-arm detectors (pulse) */
     REG_MARGIN    = 1,   /* type A tag detector margin (default 4) */
@@ -19,8 +20,21 @@ enum {
     REG_IRQ_LEVEL = 7,   /* read only: the IRQ pin is high while the FIFO holds at least 32 words (reads 32) */
     REG_VERSION   = 8,   /* 3 */
     REG_MON       = 9,   /* bit0 activity (modulation seen in the last 0.6..1.2 ms), bit1 sequence toggle */
-    REG_CLIP      = 10   /* ADC samples at the rails in the last interval of 8192 samples, 0..15 */
+    REG_CLIP      = 10,  /* ADC samples at the rails in the last interval of 8192 samples, 0..15 */
+    /* card emulation (type A tag), gateware/rtl/emu_core.v */
+    REG_EM_CTRL   = 16,  /* bit0 enable, bit1 7 byte UID, bit2 monitor (also forward the frames handled in hardware) */
+    REG_EM_ATQA0  = 17, REG_EM_ATQA1 = 18, REG_EM_SAK = 19,
+    REG_EM_UID    = 20,  /* 20..26: UID bytes 0..6 */
+    REG_EM_ADJ    = 27,  /* frame delay adjust, signed, clocks of 13.56 MHz */
+    REG_EM_TXDATA = 28,  /* write: push a byte into the answer buffer */
+    REG_EM_TXCTL  = 29,  /* write: bit0 go, bit1 append CRC_A, bit2 clear buffer / cancel */
+    REG_EM_STATUS = 30,  /* read: {rx active, frame error, rx overflow, answer pending, tx busy, state[2:0]} */
+    REG_EM_CMD    = 31   /* write: bit0 state halt, bit1 state idle, bit2 clear the sticky status bits */
 };
+#define EM_STATE_IDLE 0
+#define EM_STATE_ACTIVE 3
+#define EM_STATE_HALT 4
+#define EM_STATE_PROTO 5
 #define CTRL_MODE_B 0x01
 #define CTRL_RUN    0x02
 #define CTRL_FLUSH  0x04
@@ -31,4 +45,6 @@ void     fpga_reg_write(uint8_t addr, uint8_t value);
 uint8_t  fpga_reg_read(uint8_t addr);
 unsigned fpga_fifo_level(void);                              /* words in the FIFO (0..512) */
 unsigned fpga_fifo_read(uint16_t *buf, unsigned max_words);  /* reads min(level, max_words) words in one burst, returns the count */
+void     fpga_emu_config(const uint8_t *uid, unsigned uid_len, uint16_t atqa, uint8_t sak);   /* UID of 4 or 7 bytes, then enables the emulation */
+void     fpga_emu_tx(const uint8_t *frame, unsigned len, bool append_crc);  /* answer buffer in one chip select (register writes can follow each other), then go */
 #endif

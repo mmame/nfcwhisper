@@ -1,0 +1,86 @@
+# Card emulation (ISO/IEC 14443 type A tag)
+
+Scope: the board can also answer a reader as a type A tag up to the APDU layer. The RP2040 hands the C-APDUs of the reader to the host PC over USB and returns the R-APDUs
+that the host computes. **Reader mode (field generation) is out of scope**: the board still never generates a field; the power comes from USB, the reader's field is only
+the clock and the carrier that is load-modulated.
+
+Status: gateware and firmware logic are tested in simulation and on the PC; the circuit is drawn (schematic page 6) but not placed or routed, and nothing has run on hardware.
+Anything that depends on the analogue behaviour (frame delay, modulation depth, field thresholds) is a first guess that needs the bench.
+
+## Architecture
+
+| Layer | Where | Why |
+|---|---|---|
+| load modulation switch | hardware: Q1/Q2 (2N7002 back to back), R49 | 847.5 kHz on/off keyed load on the coil |
+| bit level (Miller decoder, Manchester/OOK encoder, parity, CRC_A) | gateware `emu_rx.v`, `emu_tx.v` | frame delay time of 86 us is far below what the SPI link to the RP2040 can do |
+| ISO 14443-3 (REQA/WUPA, anticollision, SELECT, HLTA, UID of 4 or 7 bytes) | gateware `emu_core.v` | needs the same 86 us timing |
+| ISO 14443-4 (RATS/ATS, I/R/S blocks, chaining, S(WTX), S(DESELECT)) | RP2040 `firmware/emu/isodep.c` | frame waiting time is 77 ms (FWI 8), so milliseconds of latency are fine |
+| APDUs | USB console (text lines) to the host PC | |
+
+## Hardware (schematic page `6_Card_Emulation`)
+
+* `Q1`, `Q2` 2N7002 (C8545, JLCPCB basic): common source, gates tied, `Q1` drain to `R49` (330 ohm, C25104) to `ANT_P`, `Q2` drain to GND. Two transistors in
+  series opposition, because a single FET would conduct through its body diode on the negative half of the RF swing and load the coil in the off state (and rectify).
+* `R50` 22 ohm gate series resistor from `LOAD_MOD`; `R51` 100 k keeps the gates low while the FPGA is not configured; `R52` 1 M biases the floating common source node.
+* `LOAD_MOD` is FPGA pin **126** (next to `FIELD_CLK` on pin 125, left package side, close to the coil). The pin is in `gateware/supra/top_sniffer.ve`.
+* The coil is already tuned by `C43` (47 pF) and `C44` (10 pF trimmer) on page 5, so the sniffer path and the emulator share the antenna. The switch adds a few pF in the off
+  state (Coss of the two FETs in series, about 5 pF): re-trim with `C44`.
+* Modulation depth: start with 330 ohm; a lower value gives a deeper modulation (more range, more detuning of the reader). Tune on the bench with a real reader, `R49` has an
+  0402 footprint and is a basic part, a parallel resistor can be added.
+* Voltage on `ANT_P`: next to a reader the resonant coil can reach well above 10 V peak. The FETs (50/60 V) tolerate it; the existing clamps (D3/D5/D6, D7/D8) protect the
+  detector and comparator inputs only. A limiter directly at the antenna would need to be added if the bench shows trouble.
+* **PCB:** the parts exist only in the schematic. In EasyEDA use "Update PCB from schematic", place `Q1`, `Q2`, `R49`..`R52` next to `AE1`/`AE2` (short loop, outside the coil
+  copper-free zone), route `LOAD_MOD` from pin 126 and re-run DRC. The existing routing is not touched by the schematic change (the parts are new). `manufacturing/RFIdSniffer_BOM.csv`
+  already lists the new parts; the CPL/Gerbers do not.
+
+## Gateware (`gateware/rtl/emu_*.v`, version 4)
+
+Registers 16..31 (see the header of `top_sniffer.v`): enable/7-byte/monitor, ATQA, SAK, UID[7], frame delay adjust, answer buffer, status, command. `ctrl` must have `run` set.
+In emulation mode the FIFO carries emulation words (`{4'hE, flags, 0, nbytes}` header, then the frame bytes two per word) instead of the sniffer events; the pause detector
+(`reader_a_det`) is shared and gives the `carrier` bit.
+
+* **Miller decoding** from the pause spacing (half cell resolution): X (second half) = 1, Z or no pause = 0; end of frame after 400 clocks without pause; the "logic 0 + Y"
+  end sequence is resolved by the valid frame lengths (7 bits, or n x 9 bits).
+* **Frame delay time**: the answer starts 1172 (last data bit 0) or 1236 (1) clocks after the end of the last pause, plus `fdt_adj`. The simulation measures 9 clocks (0.66 us)
+  more than that (detector chain in the gateware); the analogue chain adds more. **Calibrate `fdt_adj` on the bench** (negative value to start earlier; the standard does not allow
+  an answer before 1172 clocks, a few us late is tolerated by most readers).
+* **Layer 3**: REQA/WUPA/ANTICOLL (NVB 0x20)/SELECT (NVB 0x70)/HLTA. UID 4 bytes, or 7 bytes (cascade level 2, CT 0x88). **Not supported**: bit oriented collision resolution (NVB
+  other than 0x20/0x70), which only matters with several cards in the field; the UID is not randomised.
+* **Layer 4 path**: after RATS (SAK bit 5 must be set, default SAK 0x20) all frames go to the FIFO. The RP2040 loads its answer byte by byte (one chip select, the SPI slave takes
+  register writes back to back), the gateware appends CRC_A and starts the answer at the latest of "frame delay over" and "go".
+
+Synthesis and place and route (AGM Supra, AG10KL144, `gateware/supra/run_supra.sh`): **3004 of 10960 LUTs (27 %), 1496 registers**, Fmax 46.6 MHz against the 13.57 MHz constraint (81 MHz domain: 114 MHz); bitstream generated. The checked-in `gateware/bitstream/top_sniffer_slave.rbf` is **still the old sniffer-only bitstream** (version 3): the emulation gateware has to be converted to a new `.rbf` (same step as for the old one) before the firmware can load it.
+
+Tests (`gateware/sim`): `tb_emu_core.v` (core with generated Miller frames: REQA, ANTICOLL, SELECT with CRC, RATS, firmware answer with CRC, a 24 byte I-block through the FIFO words,
+HLTA, REQA ignored in halt, WUPA wakes) and `tb_top_emu.v` (top level: ADC samples, pause detector, SPI register writes, burst answer write, FIFO read). Both: 0 errors. The old sniffer
+test (`tb_top_sniffer.v`, `-DNEXP=46`) still matches the model bit for bit after the changes (the SPI slave now accepts register writes back to back; type B top test not re-run).
+
+    cd gateware/sim
+    iverilog -g2012 -o tb_emu.vvp ../rtl/emu_rx.v ../rtl/emu_tx.v ../rtl/emu_core.v tb_emu_core.v && vvp tb_emu.vvp
+    iverilog -g2012 -o tb_top_emu.vvp ../rtl/*.v pll1_model.v tb_top_emu.v && vvp tb_top_emu.vvp
+
+## Firmware (`firmware/emu/`, `firmware/app/main.c`)
+
+* `isodep.c`: ISO-DEP card side, pure C, unit-tested on the PC (`firmware/test/test_isodep.c`: RATS/ATS, I-blocks, retransmission, S(WTX) timing, chaining in both directions,
+  R(NAK), DESELECT, FIFO word glue).
+* **S(WTX)**: after a complete C-APDU the engine sends S(WTX) (WTXM 10) when the host has not answered after 40 % of FWT (31 ms for FWI 8), then every 40 % of FWT x WTXM (about 310 ms),
+  restarted by the reader's S(WTX) response, until `R` arrives. The host can therefore take arbitrarily long, as long as the reader accepts WTX (readers may cap the total).
+* ATS: `05 75 00 80 00` = 64 byte frames, 106 kbit/s only, FWI 8, no CID/NAD. Frames to the reader are limited to the reader's FSD and 125 bytes by the hardware buffer.
+* USB console protocol (text lines):
+
+      E 04a1b2c3 [0400] [20]     start: UID (4 or 7 bytes), optional ATQA as sent on the air (low byte first), SAK (default 20)
+      A 00a4040007a0000002471001  C-APDU received from the reader (complete, chained blocks reassembled)
+      R 9000                      R-APDU for the pending command
+      D                           reader gone / deselected
+      X                           stop
+
+* Field detection uses the RSSI input (`FIELD_ON_ADC`/`FIELD_OFF_ADC` in `main.c`, placeholders) and re-arms the pause detector when a field appears, because its idle baseline is taken
+  from the first samples after a re-arm. The AGC is off during emulation (`EMU_GAIN_IDX`, placeholder).
+* `main.c` and `fpga_if.c` pass a syntax check against stub headers only; the Pico SDK build was never run.
+
+## Open points / risks
+
+* Everything analogue (see above) and the real behaviour of the pause detector at the strong field close to a reader (gain, thresholds, clipping).
+* Load modulation depth and its effect on the sniffer's own detector while emulating (the detector sees the tag's own modulation; the receiver is masked while the tag transmits).
+* Readers that probe with bit oriented anticollision or send PPS with a higher bit rate are not served.
+* Compatibility test with real readers (phone, PC/SC reader) is outstanding.

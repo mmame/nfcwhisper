@@ -1,8 +1,8 @@
-# HF RFID Sniffer (13.56 MHz, ISO 14443 A/B, passive)
+# HF RFID Sniffer (13.56 MHz, ISO 14443 A/B, passive; type A card emulation)
 
 Hardware design (EasyEDA Pro) for a **passive-only** 13.56 MHz sniffer that listens to the communication between an
 ISO 14443 A/B card and a reader and forwards the decoded bit streams of both sides to a PC over USB.
-No RF field generation, no modulation, no card simulation.
+No RF field generation and no reader mode. Added later: **type A card emulation** (load modulation, up to the APDU layer, APDUs over USB), see `docs/card-emulation.md`; still no field generation.
 
 Inspired by the analog HF receive path of the classic Proxmark3, but with a different digital back end:
 
@@ -23,7 +23,7 @@ and a gateware spec draft are in progress.
 
 | Area | State |
 |---|---|
-| Schematic | done, 5 pages; FPGA changed to the AGM AG10KL144 on 2026-11-14 (1.2 V and 2.5 V regulators, passive serial configuration by the RP2040, no JTAG/SWD headers); field-clock input (FIELD_CLK), software gain select (74HC4052), RSSI tap |
+| Schematic | done, 6 pages (page 6: card emulation load modulator, not yet in the PCB); FPGA changed to the AGM AG10KL144 on 2026-11-14 (1.2 V and 2.5 V regulators, passive serial configuration by the RP2040, no JTAG/SWD headers); field-clock input (FIELD_CLK), software gain select (74HC4052), RSSI tap |
 | PCB outline | 171.2 x 54 mm (ID-1 height, ~2x length), corner radius 3.18 mm |
 | Stack-up | 4 copper layers selected (dielectric values **not** reviewed) |
 | PCB coil | 4-turn rectangular spiral, ID-1 card size, rounded corners, feed pair on the right edge |

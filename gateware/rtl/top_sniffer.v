@@ -3,11 +3,18 @@
 // 81.36 MHz PLL clock `clk_f` (6 x clk) so that the SPI clock can be up to about 13 MHz (SCK is oversampled; the old 13.56 MHz design was limited to 2 MHz).
 // Crossings: packer words -> FIFO: toggle on write + data held for 6 fast clocks; control bits (run, mode, margin, thresholds): 2 flip-flop synchronisers (quasi static);
 // re-arm: toggle; status bits (activity, clip count): 2 flip-flop synchronisers.
-// Not yet included: field clock input, timestamps for type A, type B tag phase tracking.
+// Card emulation (type A tag): emu_core drives `load_mod` (load modulation switch). Registers 16..31, see below. Not yet included: field clock input, timestamps for type A, type B tag phase tracking.
 // Registers (SPI): 0 ctrl {bit3 re-arm (self clearing, restarts the detectors), bit2 flush (self clearing), bit1 run, bit0 mode: 0 = A, 1 = B}   1 margin (default 4)
 //   2 FIFO level [7:0]   3 {overflow, 6'b0, level[8]}   4 id = 0xA5   5 drop_on (x4 -> 10 bit, default 32)
 //   6 drop_off (x4, default 16)   7 irq level (fixed 32 words, reads 32)   8 gateware version
 //   9 {seq, activity}   10 clip count (0..15) of the last 8192-sample interval (inputs for the gain control in the RP2040)
+//   16 emulation control {bit2 monitor (forward layer 3 frames too), bit1 7 byte UID, bit0 enable; with enable the sniffer packer is off, the FIFO carries emulation words}
+//   17 ATQA low   18 ATQA high   19 SAK   20..26 UID bytes 0..6   27 frame delay adjust (signed, clocks, default 0)
+//   28 (write) push one byte into the answer buffer   29 (write) {bit2 clear buffer / cancel, bit1 append CRC_A, bit0 go}
+//   30 (read) emulation status {rx active, frame error, rx overflow, answer pending, tx busy, state[2:0]}   31 (write) {bit2 clear sticky, bit1 state idle, bit0 state halt}
+//   Several register writes may follow each other inside one chip select (the SPI slave takes the next word as a new command after a write).
+//   FIFO words in emulation mode: {4'hE, flags, 1'b0, nbytes} header of a received frame (flags: bit0 short frame, bit1 parity error, bit2 CRC ok, bit3 handled in hardware),
+//   then the frame bytes two per word {byte 2k+1, byte 2k}.
 module top_sniffer (
     input  wire       clk,         // 13.56 MHz, clock pin CLK2 = pin 24 (also the ADC clock source)
     input  wire [9:0] adc_d,
@@ -17,9 +24,10 @@ module top_sniffer (
     input  wire       spi_sck,
     input  wire       spi_mosi,
     output wire       spi_miso,
-    output wire       irq
+    output wire       irq,
+    output wire       load_mod     // card emulation: load modulation switch (high = load on)
 );
-    localparam VERSION = 8'h03;
+    localparam VERSION = 8'h04;
     assign adc_clk = clk;
 
     // ---------------------------------------------------------------- clocks and resets
@@ -39,13 +47,18 @@ module top_sniffer (
 
     // ---------------------------------------------------------------- fast domain: register file, FIFO, SPI
     reg [7:0] r_ctrl = 8'h00, r_margin = 8'd4, r_on = 8'd32, r_off = 8'd16;
+    reg [2:0] r_em = 3'd0; reg [7:0] r_atqa0 = 8'h04, r_atqa1 = 8'h00, r_sak = 8'h20, r_adj = 8'd0;
+    reg [55:0] r_uid = 56'h0000_0000_0000_00; reg [7:0] em_st_f1, em_st_f2;
+    reg txw_t = 1'b0, txc_t = 1'b0, cmd_t = 1'b0; reg [7:0] txw_d, txc_d, cmd_d;     // pulses to the slow domain: toggle plus data held
     wire [9:0]  level; wire f_empty, f_ovf;
     wire        rg_wr; wire [5:0] rg_wa, rg_ra; wire [7:0] rg_wd;
     reg  [7:0]  rg_rd;
     wire        mon_act, mon_seq; wire [3:0] mon_clip;       // slow domain status
+    wire [7:0]  em_status;
     reg [1:0]   act_f, seq_f; reg [3:0] clip_f1, clip_f2;     // synchronised copies
     always @(posedge clk_f) begin
         act_f <= {act_f[0], mon_act}; seq_f <= {seq_f[0], mon_seq}; clip_f1 <= mon_clip; clip_f2 <= clip_f1;
+        em_st_f1 <= em_status; em_st_f2 <= em_st_f1;
     end
     always @(*) case (rg_ra)
         6'd0: rg_rd = {6'b0, r_ctrl[1:0]};
@@ -59,6 +72,19 @@ module top_sniffer (
         6'd8: rg_rd = VERSION;
         6'd9: rg_rd = {6'b0, seq_f[1], act_f[1]};
         6'd10: rg_rd = {4'b0, clip_f2};
+        6'd16: rg_rd = {5'b0, r_em};
+        6'd17: rg_rd = r_atqa0;
+        6'd18: rg_rd = r_atqa1;
+        6'd19: rg_rd = r_sak;
+        6'd20: rg_rd = r_uid[7:0];
+        6'd21: rg_rd = r_uid[15:8];
+        6'd22: rg_rd = r_uid[23:16];
+        6'd23: rg_rd = r_uid[31:24];
+        6'd24: rg_rd = r_uid[39:32];
+        6'd25: rg_rd = r_uid[47:40];
+        6'd26: rg_rd = r_uid[55:48];
+        6'd27: rg_rd = r_adj;
+        6'd30: rg_rd = em_st_f2;
         default: rg_rd = 8'h00;
     endcase
     reg rearm_t = 1'b0;                                      // toggles at every re-arm request
@@ -70,6 +96,21 @@ module top_sniffer (
             6'd1: r_margin <= rg_wd;
             6'd5: r_on <= rg_wd;
             6'd6: r_off <= rg_wd;
+            6'd16: r_em <= rg_wd[2:0];
+            6'd17: r_atqa0 <= rg_wd;
+            6'd18: r_atqa1 <= rg_wd;
+            6'd19: r_sak <= rg_wd;
+            6'd20: r_uid[7:0] <= rg_wd;
+            6'd21: r_uid[15:8] <= rg_wd;
+            6'd22: r_uid[23:16] <= rg_wd;
+            6'd23: r_uid[31:24] <= rg_wd;
+            6'd24: r_uid[39:32] <= rg_wd;
+            6'd25: r_uid[47:40] <= rg_wd;
+            6'd26: r_uid[55:48] <= rg_wd;
+            6'd27: r_adj <= rg_wd;
+            6'd28: begin txw_d <= rg_wd; txw_t <= ~txw_t; end
+            6'd29: begin txc_d <= rg_wd; txc_t <= ~txc_t; end
+            6'd31: begin cmd_d <= rg_wd; cmd_t <= ~cmd_t; end
             default: ;
         endcase
     end
@@ -124,7 +165,24 @@ module top_sniffer (
     agc_mon u_mon (.clk(clk), .rst(rst_d), .sample(s), .otr(adc_otr), .act_ev((wp_v & wp) | (tick_v & tick) | ev_v),
                    .activity(mon_act), .clip_q(mon_clip), .seq(mon_seq));
 
+    wire pk_wr_en; wire [15:0] pk_wr_data;
     event_pack u_pk (.clk(clk), .rst(rst_d), .mode(mode), .win_valid(wp_v), .win_pause(wp), .tick_valid(tick_v), .tick(tick),
                      .ev_valid(ev_v), .ev_dir(ev_d), .ev_time(ev_t),
-                     .sof_ev(t_sof), .sof_win(t_sofw), .bit_ev(t_bit), .bit_val(t_bitv), .end_ev(t_end), .end_nb(t_endnb), .end_acc(t_endacc), .wr_en(wr_en), .wr_data(wr_data));
+                     .sof_ev(t_sof), .sof_win(t_sofw), .bit_ev(t_bit), .bit_val(t_bitv), .end_ev(t_end), .end_nb(t_endnb), .end_acc(t_endacc), .wr_en(pk_wr_en), .wr_data(pk_wr_data));
+
+    // ---------------------------------------------------------------- card emulation (type A tag)
+    reg [1:0] em_en_s = 2'b00, em_mon_s = 2'b00, em_u7_s = 2'b00; reg [2:0] txw_s = 3'b000, txc_s = 3'b000, cmd_s = 3'b000;
+    reg [15:0] e_atqa; reg [7:0] e_sak, e_adj; reg [55:0] e_uid;                // quasi-static values: one register stage
+    always @(posedge clk) begin
+        em_en_s <= {em_en_s[0], r_em[0]}; em_u7_s <= {em_u7_s[0], r_em[1]}; em_mon_s <= {em_mon_s[0], r_em[2]};
+        txw_s <= {txw_s[1:0], txw_t}; txc_s <= {txc_s[1:0], txc_t}; cmd_s <= {cmd_s[1:0], cmd_t};
+        e_atqa <= {r_atqa1, r_atqa0}; e_sak <= r_sak; e_adj <= r_adj; e_uid <= r_uid;
+    end
+    wire em_en = em_en_s[1] & run_s[1];
+    wire em_wr_en; wire [15:0] em_wr_data;
+    emu_core u_em (.clk(clk), .rst(rst_p), .en(em_en), .mon(em_mon_s[1]), .uid7(em_u7_s[1]), .atqa(e_atqa), .sak(e_sak), .uid(e_uid), .fdt_adj(e_adj), .carrier(car),
+                   .fw_wr(txw_s[2] ^ txw_s[1]), .fw_wdata(txw_d), .fw_ctl(txc_s[2] ^ txc_s[1]), .fw_cdata(txc_d), .fw_cmd(cmd_s[2] ^ cmd_s[1]), .fw_cmddata(cmd_d),
+                   .mod(load_mod), .wr_en(em_wr_en), .wr_data(em_wr_data), .status(em_status));
+    assign wr_en   = em_en ? em_wr_en : pk_wr_en;
+    assign wr_data = em_en ? em_wr_data : pk_wr_data;
 endmodule

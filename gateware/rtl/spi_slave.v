@@ -2,7 +2,7 @@
 // synchronised), so SCK must stay below about clk/6 (2.2 MHz). Own design.
 // First word after CS falls = command: 00xx xxxx xxxx xxxx  FIFO read: every following word returns one FIFO word (0 if empty)
 //                                      01aa aaaa ---- ----  register read: the next word returns {8'h00, reg[a]}
-//                                      10aa aaaa dddddddd   register write
+//                                      10aa aaaa dddddddd   register write (the next word is a new command: writes can follow each other inside one chip select)
 module spi_slave (
     input  wire        clk,
     input  wire        rst,
@@ -47,7 +47,7 @@ module spi_slave (
                         2'd0: case (rxw[15:14])
                             2'b00: begin phase <= 2'd1; txsr <= fifo_empty ? 16'h0000 : fifo_dout; fifo_rd <= ~fifo_empty; end
                             2'b01: begin phase <= 2'd2; txsr <= {8'h00, reg_rdata}; end
-                            2'b10: begin phase <= 2'd2; reg_wr <= 1'b1; reg_waddr <= rxw[13:8]; reg_wdata <= rxw[7:0]; txsr <= 16'h0000; end
+                            2'b10: begin phase <= 2'd0; reg_wr <= 1'b1; reg_waddr <= rxw[13:8]; reg_wdata <= rxw[7:0]; txsr <= 16'h0000; end
                             default: begin phase <= 2'd2; txsr <= 16'h0000; end
                         endcase
                         2'd1: begin txsr <= fifo_empty ? 16'h0000 : fifo_dout; fifo_rd <= ~fifo_empty; end

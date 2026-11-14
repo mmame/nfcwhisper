@@ -16,4 +16,5 @@ spi_sck PIN_74
 spi_mosi PIN_75
 spi_miso PIN_76
 irq PIN_77
+load_mod PIN_126
 # FIELD_CLK PIN_125 (plain I/O on the left side of the package, not used by the gateware yet)

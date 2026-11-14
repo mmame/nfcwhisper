@@ -52,3 +52,21 @@ unsigned fpga_fifo_read(uint16_t *buf, unsigned max_words)
     cs(1);
     return n;
 }
+
+void fpga_emu_config(const uint8_t *uid, unsigned uid_len, uint16_t atqa, uint8_t sak)
+{
+    for (unsigned i = 0; i < 7; i++) fpga_reg_write((uint8_t)(REG_EM_UID + i), i < uid_len ? uid[i] : 0);
+    fpga_reg_write(REG_EM_ATQA0, (uint8_t)atqa); fpga_reg_write(REG_EM_ATQA1, (uint8_t)(atqa >> 8));
+    fpga_reg_write(REG_EM_SAK, sak);
+    fpga_reg_write(REG_EM_CTRL, (uint8_t)(0x01 | (uid_len == 7 ? 0x02 : 0)));
+}
+
+void fpga_emu_tx(const uint8_t *frame, unsigned len, bool append_crc)
+{
+    uint16_t buf[130]; unsigned k = 0;
+    if (len > 125) return;
+    buf[k++] = (uint16_t)(0x8000u | (REG_EM_TXCTL << 8) | 0x04u);                       /* clear the buffer */
+    for (unsigned i = 0; i < len; i++) buf[k++] = (uint16_t)(0x8000u | (REG_EM_TXDATA << 8) | frame[i]);
+    buf[k++] = (uint16_t)(0x8000u | (REG_EM_TXCTL << 8) | (append_crc ? 0x03u : 0x01u)); /* go: starts when the frame delay time is over */
+    cs(0); spi_write16_blocking(spi0, buf, k); cs(1);
+}

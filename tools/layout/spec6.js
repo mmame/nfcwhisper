@@ -1,0 +1,15 @@
+const spec={swap:[["Q1","C8545"],["Q2","C8545"],["R49","C25104"],["R50","C25092"],["R51","C25741"],["R52","C26083"]],uuid:"0fac03f40b932da8",
+ title:["Card emulation (type A): load modulator on the coil",80,740],
+ texts:[["Load modulation switch: Q1/Q2 back to back (common source, no body diode path to GND), R49 sets the modulation depth (start 330 ohm, tune on the bench)",60,640],
+        ["LOAD_MOD from FPGA pin 126: 847.5 kHz on/off keyed subcarrier. R51 keeps the switch off while the FPGA is unconfigured. R52 biases the floating source node.",60,610],
+        ["Tuning of the coil is on page 5 (C43 47 pF + C44 trim); the switch adds about 5 pF off-state capacitance (adjust C44).",60,580]],
+ netmap:{
+ R49:{"1":"ANT_P","2":"MOD_D"},
+ Q1:{"1":"MOD_G","2":"MOD_S","3":"MOD_D"},
+ Q2:{"1":"MOD_G","2":"MOD_S","3":"GND"},
+ R50:{"1":"LOAD_MOD","2":"MOD_G"},
+ R51:{"1":"MOD_G","2":"GND"},
+ R52:{"1":"MOD_S","2":"GND"}},
+ place:[["R49",200,400,0],["Q1",420,400,0],["Q2",640,400,0],["R50",200,250,0],["R51",420,250,0],["R52",640,250,0]],
+ links:[],
+ cover:[]};

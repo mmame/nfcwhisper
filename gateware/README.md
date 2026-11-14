@@ -150,3 +150,8 @@ Supra: see the numbers in the README section on the type B demodulator (about 1.
   testbenches (A: 46 words, B: 16 edges and 13 tag words, SCK 10.8 MHz) pass bit-exactly with the PLL model.
 * With 10K LUTs the packing pressure is gone: the savings made for the 2K device (idle suppression, fixed IRQ level) could be reverted, and 23 multipliers (18 x 18) are available for an NCO/I-Q mixer.
 * Not done: the real chip, PLL lock behaviour, the configuration sequence (sketch `firmware/app/fpga_config.c`), the pin-compatibility claim to the EP3C5E144.
+
+
+## Card emulation (type A tag), version 4
+
+`rtl/emu_rx.v` (Miller decoder), `rtl/emu_tx.v` (Manchester/OOK encoder, load modulation gate), `rtl/emu_core.v` (ISO 14443-3 state machine, answer buffer, FIFO forwarding), new registers 16..31 in `top_sniffer.v`, new output `load_mod` on pin 126, SPI register writes may now follow each other in one chip select. Tests `sim/tb_emu_core.v` and `sim/tb_top_emu.v` (0 errors), details in `docs/card-emulation.md`. The `NEXP` of the old top test is now 46 (the README text above says 119, from an earlier model version).
