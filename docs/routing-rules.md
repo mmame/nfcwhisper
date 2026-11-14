@@ -48,6 +48,17 @@ are set by hand.
 
 Differential pairs: `USB_D` (USB_DP / USB_DM) and `USB_D_RP` (RP_DP / RP_DM).
 
+## Routing habits (owner's rules of thumb)
+
+* **Each GND pad gets a via** (to the L3 GND plane), placed right next to the pad.
+* **Each +3V3 supply pad gets a via** (to the L2 plane). Other rails (+1V2_F, +2V5, +1V1) use short wide tracks to their local island.
+* **Long traces:** a preferred direction per signal layer, L1 horizontal and L4 vertical. At a direction change a via is placed and the
+  track continues on the other signal layer.
+* **Do not apply the direction rule** to fast, differential or sensitive signals (USB pair, ANALOG_SENSITIVE, CLOCKS, ADC_BUS), unless it does
+  no harm: keep these short, direct and on one layer where possible.
+* **Supply routes are generous:** wide tracks (POWER class 0.4 mm and more) and either larger vias (for example 0.4 mm hole / 0.8 mm pad)
+  or several vias in parallel.
+
 ## Manual steps in EasyEDA (the API could not do these)
 
 1. Design > Design Rules: add the track widths of the table above per net class (Track), and a "Safe Spacing" 0.25 mm for ANALOG_SENSITIVE.
