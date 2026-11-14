@@ -79,21 +79,28 @@ def demod_hw(codes, margin=4, ref_skip=2, ref_n=6, thr_shift=4, hold=None):
             if skip == 0:
                 state = "SOF"
         elif state in ("SOF", "DATA"):
-            d = int(wi[t]) * ir_s + int(wq[t]) * qr_s
             low = 0 if tk else low + 1
             if low >= 2:
                 if state == "DATA":
                     ev.append(("end", nb, acc))
                 state = "IDLE"; nb = 0; acc = 0; continue
             if state == "SOF":
+                d = int(wi[t]) * ir_s + int(wq[t]) * qr_s
                 if d < -T:
-                    state = "DATA"; ev.append(("sof", t)); sumd = d; wc = 1; nb = 0; acc = 0
+                    state = "DATA"; ev.append(("sof", t)); vi = int(wi[t]); vq = int(wq[t]); wc = 1; nb = 0; acc = 0
+                    prev_bit = 1; pi_s, pq_s = ir_s, qr_s           # the first ETU is compared with the burst reference (logic 1)
             else:
-                sumd += d; wc += 1
-                if wc == 8:
-                    bit = 1 if sumd >= 0 else 0
+                vi += int(wi[t]); vq += int(wq[t]); wc += 1
+                if wc == 8:                                         # differential detection: this ETU against the previous one
+                    dd = vi * pi_s + vq * pq_s
+                    bit = prev_bit if dd >= 0 else 1 - prev_bit
+                    prev_bit = bit
+                    a_, b_ = vi, vq
+                    while not (-16 <= a_ <= 15 and -16 <= b_ <= 15):
+                        a_ >>= 1; b_ >>= 1
+                    pi_s, pq_s = a_, b_
                     ev.append(("bit", bit))
                     acc = ((acc << 1) | bit) & 0xFF; nb += 1
                     if nb == 8: nb = 0; acc = 0
-                    sumd = 0; wc = 0
+                    vi = vq = 0; wc = 0
     return ev, tick

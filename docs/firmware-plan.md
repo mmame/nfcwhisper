@@ -228,3 +228,10 @@ MS9280 (10 bit, up to 35 MS/s): direct sampling at different rates fs, analytic 
 * The earlier result of section 8.5 (10 bit direct chain 5/5 at 0.3 %) was probably helped by the sampling rate being an exact rational multiple of the carrier (fs = 16/11 fc, the quantisation
   error is then periodic and its spurs fall outside the passband) and by the exact sample grid; it is not robust, treat the 10 bit result at 0.3 % as marginal.
 * The result depends on details (filter length and shape, spur placement, dither): an analog dither or a better ADC is the safer way than more samples per second.
+
+### 8.8 Sample-clock offset: differential detection (2026-11-14)
+
+An external input suggested measuring the reader carrier against a local clock (TLV3501 comparator plus NCO/Costas loop) to remove the clock drift of type B. The premise of 1000 ppm crystal drift was an
+exaggeration (our stress test, a crystal oscillator is typically 10 to 50 ppm, ISO 14443 allows +/-7 kHz = 500 ppm on the reader carrier), and the detector architecture has no carrier in its samples, so a
+Costas loop on the carrier is not applicable. A digital frequency estimate (count the carrier against the local clock over milliseconds, skip the type A pauses) would be feasible (resolution 1/(f_local * T): about 10 ppm
+with 100 MHz and 1 ms, 74 ppm with 13.56 MHz and 1 ms) but is not needed: differential detection of the BPSK ETUs removes the problem without any hardware and tolerates at least 5000 ppm in the model.

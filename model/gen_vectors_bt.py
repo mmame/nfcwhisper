@@ -10,7 +10,7 @@ data = [0x50, 0x00, 0x00, 0x00, 0x00, 0x77, 0x71]
 bits = T.frame_bits(data)
 n = 400 + 16 * 16 + (len(bits) + 6) * R.ETU + 600
 env = np.ones(n)
-mod, sof, end = T.tag_signal(bits, n, 400 + 5, burst_windows=16, m=0.03, ppm=100)
+mod, sof, end = T.tag_signal(bits, n, 400 + 5, burst_windows=16, m=0.03, ppm=float(sys.argv[3]) if len(sys.argv) > 3 else 100.0)
 codes = R.adc_chain(env * (1 + mod), gain=gain, noise_v=0.001, seed=3)
 ev, tick = T.demod_hw(codes)
 open(out + "/vec_bt_codes.hex", "w").write("\n".join("%03x" % c for c in codes) + "\n")

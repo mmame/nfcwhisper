@@ -21,5 +21,6 @@ and of the Proxmark3-style type-A detector, used to choose thresholds/gain and t
   direct sampling (N bit ADC at 19.7 MHz, jitter, digital I/Q mixing) and a 1-bit comparator with white dither (best case). Same RF signal for all (carrier, load modulation, band-limited noise).
 * `directrf_cheap.py` - the cheap direct-sampling chain (fs = 18.08 MS/s, fs/4 mixer, integer I/Q) against the detector chain.
 * `directrf_os.py` - oversampling study for a 10 bit ADC (fs 18 to 35 MS/s, analytic carrier, FIR or integrate-and-dump, float or square-wave mixer).
+* `tagb_track.py`, `run_track.py` - fixed reference vs. decision-directed tracking vs. differential detection for sample-clock offsets (the gateware uses the differential variant).
 
 Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: tag-side ETU/SOF synchronisation (the BPSK test assumes known alignment), a combined A+B stream test, plots.

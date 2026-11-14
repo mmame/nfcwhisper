@@ -87,3 +87,15 @@ The nextpnr/GW1NZ numbers above are not comparable one to one: the Supra mapper 
   in-place normalisation by single shifts, and no variable shifts. Remaining free: about 580 LUTs.
 * Known limits: no phase tracking (fixed reference from the burst), SOF accepts the first strongly negative window (grid error up to about 1/8 ETU), tag frames are not checked
   for start/stop bits or CRC (the RP2040 does that), the reader-side `hold` delay is a guess, signal levels in the model are guesses.
+
+
+## Differential detection in `tag_b_demod` (2026-11-14)
+
+The fixed reference vector of the type B demodulator failed at sample-clock offsets of 600 ppm and more (the subcarrier phase rotates by 2*pi*ppm*1e-6 per window). Variants in
+`model/tagb_track.py` / `model/run_track.py` (type B, m 3 %, gain x4.3, bit errors of 92): fixed reference 0 up to 300 ppm and 41..62 from 600 ppm; decision-directed reference tracking
+0 up to 3000 ppm (13 errors at 5000 ppm with a slow filter); **differential detection 0 errors up to 5000 ppm**. Sensitivity is identical for all three (the limit is the subcarrier detection:
+0.2 % at x11, 0.5 % at x4.3, 1.5 % at x2 in 8 seeds), so the simplest variant was implemented: each ETU's I/Q vector (sum of 8 windows) is compared with the previous ETU's vector
+(reduced to 5 bit signed): same sign of the dot product = same bit as before. The first ETU is compared with the burst reference (logic 1). The ETU-end calculation (about 25 clocks, one
+shared multiplier, one more shift loop) runs in parallel to the accumulation of the next ETU; the last bit of a frame is delivered before the end event.
+Tests (bit-exact against `model/tagb2.py`): `sim/tb_tag_b_demod.v` with 100, 2000 and -3000 ppm (94 events, 0 errors each), `sim/tb_top_sniffer_b.v` (16 edges, 13 tag words), mode A unchanged.
+Supra: see the numbers in the README section on the type B demodulator (about 1.6k LUTs).
