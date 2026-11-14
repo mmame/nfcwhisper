@@ -16,3 +16,8 @@ the device (ALU cells are carry-chain LUTs, counted here as LUTs). Expect roughl
   per-sample `carrier` and per-window `win_pause`. Testbench `sim/tb_reader_a_det.v` (`-DNSAMP=15536`) is bit-exact with `model/reader_a_hw.py`.
   Against the generator's ground truth the window flags match 100 % at gains x1..x11 (thresholds scaled with the gain; ideal levels, one REQA frame).
   Synthesis estimate: about 17 LUT4 + 75 ALU + 47 FF.
+* `rtl/reader_b_edge.v` - type B reader edge detector (10 % ASK): d = x[n] - x[n-12], idle noise calibration (samples 24..255), threshold from the
+  first edge, outputs edge events (16-bit sample time, direction). NRZ reconstruction is left to the downstream stage (RP2040 or a later block).
+  Testbench `sim/tb_reader_b_edge.v` (`-DNSAMP=7656 -DNEXP=16`, vectors from `model/gen_vectors_b.py`) is bit-exact with `model/readerb_hw.py`,
+  which finds the same 16 edge times as the float detector `readerb.py` (REQB-like frame of 3 bytes, gain x2, 1 mV noise, ideal levels).
+  Synthesis estimate: about 65 LUT4 + 139 ALU + 215 FF (120 of them are the 12-sample delay line).
