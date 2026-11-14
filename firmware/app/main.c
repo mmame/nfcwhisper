@@ -15,7 +15,7 @@
 #define PIN_GAIN_B 1
 #define PIN_RSSI   29        /* ADC input 3 */
 #define PIN_IRQ    20
-extern const uint8_t fpga_rbf[];                  /* top_sniffer_slave.rbf linked into the firmware (CMake: binary include), TODO */
+extern const uint8_t fpga_rbf[];                  /* top_sniffer_slave.rbf, generated fpga_rbf.c (CMake, rbf2c.py) */
 extern const unsigned fpga_rbf_len;
 #define PIN_LED    25
 
