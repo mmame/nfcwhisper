@@ -1,20 +1,19 @@
-clk PIN_2
-adc_d[0] PIN_10
-adc_d[1] PIN_11
-adc_d[2] PIN_12
-adc_d[3] PIN_13
-adc_d[4] PIN_14
-adc_d[5] PIN_15
-adc_d[6] PIN_16
-adc_d[7] PIN_17
-adc_d[8] PIN_18
-adc_d[9] PIN_19
-adc_otr PIN_20
-adc_clk PIN_21
-spi_cs_n PIN_22
-spi_sck PIN_25
-spi_mosi PIN_26
-spi_miso PIN_27
-irq PIN_28
-# FIELD_CLK PIN_29   (carrier comparator, not used by the gateware yet)
-# TMS = PIN_34, TCK = PIN_37, NRST = PIN_7 (dedicated)
+clk PIN_24
+adc_d[0] PIN_1
+adc_d[1] PIN_2
+adc_d[2] PIN_3
+adc_d[3] PIN_7
+adc_d[4] PIN_10
+adc_d[5] PIN_11
+adc_d[6] PIN_28
+adc_d[7] PIN_30
+adc_d[8] PIN_31
+adc_d[9] PIN_32
+adc_otr PIN_33
+adc_clk PIN_34
+spi_cs_n PIN_73
+spi_sck PIN_74
+spi_mosi PIN_75
+spi_miso PIN_76
+irq PIN_77
+# FIELD_CLK PIN_25 (CLK3, not used by the gateware yet)

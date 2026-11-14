@@ -138,3 +138,15 @@ Supra: see the numbers in the README section on the type B demodulator (about 1.
   hold violation of -2.1 ns for fast -> slow paths; these are the asynchronous quasi-static control signals (flip-flop to flip-flop, the value is either the old or the new one, no correctness issue by design), but the
   constraint is not declared: a false-path or asynchronous clock group could not be added to the SDC because the generated clock is only created later by Supra (`Can not find clock u_pll|pll1|clkout0`).
   If the fast domain timing turns out too tight on the real chip, a PLL factor of 6 (81 MHz, SCK up to about 13 MHz) is the fallback.
+
+
+## AG10KL144 (2026-11-14, gateware version 3)
+
+* Target changed to the AGM AG10KL144 (10960 LUT sites, 23 multipliers, 2 PLLs, 414 kbit RAM). Pin file `supra/top_sniffer.ve` with the package pins of the schematic, device name `AG10KL144` in `supra/run_supra.sh`.
+* PLL: `generate_pll pll1 -pll_type PLLV -input_freq 13.56 -output_freqs {{81.36}} -fb_mode EXT_FEEDBACK -output_phases {{0}} -output_duties {{50}}` (files `supra/pll1.v`, `supra/pll1.ip`); instance with the PLLV ports in
+  `rtl/top_sniffer.v` (`clkout0en` tied high: polarity assumed, not verified), simulation model `sim/pll1_model.v` (6 x). The PLL and PLLVE types make `af.exe` crash (segmentation fault) on this device.
+* **Result (Supra 2026.03): LUTs 1791 of 10960 (16 %), registers 958, multipliers 0 of 23, PLL 1 of 2; fast domain (81.36 MHz) Fmax about 118 MHz, setup slack 3.8 ns, clock crossing slack 4.2 ns; 13.56 MHz domain Fmax 44.6 MHz;
+  bitstream `top_sniffer_slave.rbf` 81 kB.** The reported hold violation of -2.8 ns on fast -> slow paths concerns the asynchronous quasi-static control signals (see the AGRV2KL48 section). Both top-level
+  testbenches (A: 46 words, B: 16 edges and 13 tag words, SCK 10.8 MHz) pass bit-exactly with the PLL model.
+* With 10K LUTs the packing pressure is gone: the savings made for the 2K device (idle suppression, fixed IRQ level) could be reverted, and 23 multipliers (18 x 18) are available for an NCO/I-Q mixer.
+* Not done: the real chip, PLL lock behaviour, the configuration sequence (sketch `firmware/app/fpga_config.c`), the pin-compatibility claim to the EP3C5E144.

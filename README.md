@@ -9,7 +9,7 @@ Inspired by the analog HF receive path of the classic Proxmark3, but with a diff
 ```
  PCB coil ──► LC tank ──► diode envelope detector ──► buffer/gain (COS2353SR) ──► 10-bit ADC (MS9280, 13.56 MS/s)
                                                                                     │ D0..D9, OTR, CLK
-                                                                             FPGA AGM AGRV2KL48
+                                                                             FPGA AGM AG10KL144
                                                                           (sampling, thresholds, demod A/B)
                                                                                     │ SPI + IRQ (+ JTAG/config lines)
                                                                               RP2040 (+ W25Q16 flash)
@@ -23,14 +23,14 @@ and a gateware spec draft are in progress.
 
 | Area | State |
 |---|---|
-| Schematic | done, 5 pages; FPGA changed to the AGM AGRV2KL48 on 2026-11-14 (1.2 V regulator and Gowin configuration parts removed, DAP-Link header); field-clock input (FIELD_CLK), software gain select (74HC4052), RSSI tap |
+| Schematic | done, 5 pages; FPGA changed to the AGM AG10KL144 on 2026-11-14 (1.2 V and 2.5 V regulators, passive serial configuration by the RP2040, JTAG header); field-clock input (FIELD_CLK), software gain select (74HC4052), RSSI tap |
 | PCB outline | 171.2 x 54 mm (ID-1 height, ~2x length), corner radius 3.18 mm |
 | Stack-up | 4 copper layers selected (dielectric values **not** reviewed) |
 | PCB coil | 4-turn rectangular spiral, ID-1 card size, rounded corners, feed pair on the right edge |
-| Placement | **stale**: automatic placement for the earlier part set (GW1NZ FPGA, 1.2 V regulator); after the FPGA change run *Update PCB* and place again (layout postponed) |
+| Placement | **stale**: automatic placement for the earlier part set (GW1NZ FPGA, 1.2 V regulator); after the FPGA changes (GW1NZ -> AGRV2KL48 -> AG10KL144) run *Update PCB* and place again (layout postponed) |
 | Copper pours, routing | **not done** (coil zone must stay free of copper on all layers) |
 | DRC | 326 "connection errors" (= unrouted), 4 intentional markers (see below), 1 netlist note |
-| Gateware / firmware | Verilog for type A and B (detectors, FIFO, SPI, level monitor) in `gateware/`, bit-exact simulation against the Python models; routes in AGM Supra (1791 of 2112 LUTs, SPI logic on the 108 MHz PLL clock), not loaded on hardware; RP2040: only the gain control core (`firmware/agc/`, compiled for Cortex-M0+, not run on hardware), see `docs/agc.md` |
+| Gateware / firmware | Verilog for type A and B (detectors, FIFO, SPI, level monitor) in `gateware/`, bit-exact simulation against the Python models; routes in AGM Supra for the AG10KL144 (1791 of 10960 LUTs, SPI logic on the 81 MHz PLL clock), not loaded on hardware; RP2040: only the gain control core (`firmware/agc/`, compiled for Cortex-M0+, not run on hardware), see `docs/agc.md` |
 | Model | `model/`: Python signal-chain model + Proxmark3-style type A detector for comparison (first results in `docs/firmware-plan.md`, section 8) |
 
 ![PCB overview](docs/img/pcb_overview.png)
@@ -68,12 +68,12 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
 
 | Part | LCSC | JLCPCB class | Remark |
 |---|---|---|---|
-| AGM AGRV2KL48 (2K LUT, LQFP-48) | C41397168 | not in the JLCPCB catalogue under this number (C9900044963: out of stock, assembly unclear) | 3.3 V only, internal flash, 2-wire (TMS/TCK) programming with an AGM DAP-Link or J-Link, Supra tool chain (see docs/mcu-fpga-options.md) |
+| AGM AG10KL144 (10K LUT, 23 multipliers, 2 PLLs, LQFP-144) | C133763 | listed by JLCPCB as C9900008472: out of stock, assembly unclear | SRAM FPGA: 1.2 V core, 2.5 V PLL, 3.3 V I/O; bitstream loaded by the RP2040 at power-up (passive serial), JTAG header, Supra tool chain (see docs/mcu-fpga-options.md) |
 | RP2040 | C2040 | Extended | |
 | W25Q16JVSSIQ | C131025 | Extended | QSPI flash |
 | MS9280 ADC | C1509021 | see note | 10 bit, max. **35 MSPS** (datasheet V1.3), parallel |
 | COS2353SR dual op-amp | C2685365 | see note | VMID buffer + gain stage |
-| AMS1117-3.3 | C6186 | Basic | the 1.2 V regulator was removed with the change of the FPGA |
+| AMS1117-3.3 / -1.2 / -2.5 | C6186 / C347218 / C6187 | Basic / Extended / see LCSC | 3.3 V, FPGA core, PLL supply (the 2.5 V one runs from VBUS) |
 | 13.56 MHz oscillator | C295517 | Extended | |
 | BAT54WS | C388592 | Extended | detector and clamp diodes |
 | U.FL connector | C434808 | Extended | unpopulated measuring port at the antenna |
@@ -93,8 +93,8 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
 * **DRC markers that are intentional:** the coil copper has no net of its own. It touches the GND via at its inner end and
   the ANT_P pad of AE1, which EasyEDA reports as 4 clearance errors.
 * **USB-C orientation** is an assumption (mouth direction guessed from the pad layout) and must be checked.
-* The AGRV2KL48 holds its configuration in internal flash (instant-on). Programming works with AGM Supra and a J-Link or AGM DAP-Link over TMS/TCK (header J2); whether the RP2040 can do it
-  itself is not verified. The pin map is in `docs/design-notes.md`; JLCPCB assembly of this part is unclear.
+* The AG10KL144 is an SRAM FPGA without configuration flash: the RP2040 shifts the bitstream (about 80 kB) in at every power-up (passive serial, sketch in `firmware/app/fpga_config.c`); the MSEL pins are
+  strapped to 000 by resistors and the correct mode setting has to be checked (it is not in the AGM data sheet). A JTAG header (J2) is there for development. JLCPCB assembly of this part is unclear.
 * Vendor datasheets (AGM AGRV2K, MS9280; earlier Gowin documents) are not included (copyright); document IDs are in
   `docs/design-notes.md`.
 

@@ -1,5 +1,5 @@
 /* SPI interface to the FPGA (RP2040 = master, SPI0: MISO GPIO16, CS GPIO17, SCK GPIO18, MOSI GPIO19, IRQ GPIO20). Sketch, not compiled yet (needs the Pico SDK).
- * Protocol (16-bit words, mode 0, SCK at most about 12 MHz because the FPGA samples SCK with its 108.48 MHz PLL clock (8 MHz used)):
+ * Protocol (16-bit words, mode 0, SCK at most about 13 MHz because the FPGA samples SCK with its 81.36 MHz PLL clock (8 MHz used)):
  *   command word, first word after CS falls:  00xx xxxx xxxx xxxx  FIFO read: every following word returns one FIFO word (0 if empty)
  *                                             01aa aaaa ---- ----  register read: the next word returns {8'h00, reg[a]}
  *                                             10aa aaaa dddddddd   register write */

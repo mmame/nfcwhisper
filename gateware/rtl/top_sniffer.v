@@ -1,7 +1,7 @@
 // Top level (work in progress): ADC input, detector blocks, event packer, FIFO, SPI slave with a small register file.
 // Two clock domains: the detectors and the packer run on the 13.56 MHz clock `clk` (also the ADC clock); the FIFO, the SPI slave and the register file run on the
-// 108.48 MHz PLL clock `clk_f` (8 x clk) so that the SPI clock can be up to about 12 MHz (SCK is oversampled; the old 13.56 MHz design was limited to 2 MHz).
-// Crossings: packer words -> FIFO: toggle on write + data held for 8 fast clocks; control bits (run, mode, margin, thresholds): 2 flip-flop synchronisers (quasi static);
+// 81.36 MHz PLL clock `clk_f` (6 x clk) so that the SPI clock can be up to about 13 MHz (SCK is oversampled; the old 13.56 MHz design was limited to 2 MHz).
+// Crossings: packer words -> FIFO: toggle on write + data held for 6 fast clocks; control bits (run, mode, margin, thresholds): 2 flip-flop synchronisers (quasi static);
 // re-arm: toggle; status bits (activity, clip count): 2 flip-flop synchronisers.
 // Not yet included: field clock input, timestamps for type A, type B tag phase tracking.
 // Registers (SPI): 0 ctrl {bit3 re-arm (self clearing, restarts the detectors), bit2 flush (self clearing), bit1 run, bit0 mode: 0 = A, 1 = B}   1 margin (default 4)
@@ -9,7 +9,7 @@
 //   6 drop_off (x4, default 16)   7 irq level (fixed 32 words, reads 32)   8 gateware version
 //   9 {seq, activity}   10 clip count (0..15) of the last 8192-sample interval (inputs for the gain control in the RP2040)
 module top_sniffer (
-    input  wire       clk,         // 13.56 MHz, global clock pin 2 (also the ADC clock source)
+    input  wire       clk,         // 13.56 MHz, clock pin CLK2 = pin 24 (also the ADC clock source)
     input  wire [9:0] adc_d,
     input  wire       adc_otr,
     output wire       adc_clk,
@@ -28,10 +28,8 @@ module top_sniffer (
     wire rst_p = ~&rstc;                                     // power-on reset of the 13.56 MHz domain
 
     wire clk_f, pll_lock, pll_fb;
-    pll1 u_pll (.clkin(clk), .clkfb(pll_fb), .pfden(1'b1), .resetn(1'b1), .phasecounterselect(3'b0), .phaseupdown(1'b0), .phasestep(1'b0),
-                .scanclk(1'b0), .scanclkena(1'b0), .scandata(1'b0), .configupdate(1'b0),
-                .clkout0(clk_f), .clkout1(), .clkout2(), .clkout3(), .clkout4(), .clkfbout(pll_fb), .lock(pll_lock),
-                .scandataout(), .scandone(), .phasedone());
+    pll1 u_pll (.clkin(clk), .clkfb(pll_fb), .pllen(1'b1), .resetn(1'b1), .clkout0en(1'b1), .clkout1en(1'b0), .clkout2en(1'b0), .clkout3en(1'b0), .clkout4en(1'b0),
+                .clkout0(clk_f), .clkout1(), .clkout2(), .clkout3(), .clkout4(), .clkfbout(pll_fb), .lock(pll_lock));
     reg [1:0] rsf = 2'b11;
     always @(posedge clk_f) rsf <= {rsf[0], rst_p | ~pll_lock};
     wire rst_f = rsf[1];                                     // reset of the fast domain
@@ -77,7 +75,7 @@ module top_sniffer (
     end
     wire run_f = r_ctrl[1];
 
-    // packer -> FIFO crossing (slow -> fast): toggle plus data that stays stable for 8 fast clocks
+    // packer -> FIFO crossing (slow -> fast): toggle plus data that stays stable for 6 fast clocks
     wire wr_en; wire [15:0] wr_data;
     reg wt = 1'b0; reg [15:0] wd_h;                          // data holding register: valid from the toggle until the next write (at least one slow clock)
     always @(posedge clk) if (wr_en) begin wt <= ~wt; wd_h <= wr_data; end

@@ -4,15 +4,15 @@
 
 ```
  coil -> analog -> MS9280 -> AGRV2KL48 (detectors, packer, FIFO 512 x 16 bit) --SPI0 (GPIO16..19, IRQ GPIO20)--> RP2040
- RP2040: fpga_if (SPI, registers) -> word stream -> proto (A / B decoders) -> frames -> USB CDC text lines (later: binary vendor protocol, PCAP-like export)
+ RP2040: fpga_config (passive serial load of the bitstream at power-up), fpga_if (SPI, registers) -> word stream -> proto (A / B decoders) -> frames -> USB CDC text lines (later: binary vendor protocol, PCAP-like export)
          RSSI (GPIO29, ADC3) + FPGA register 9/10 -> agc -> GAIN_A / GAIN_B (GPIO0/1) -> re-arm + thresholds after a gain change
-         NRST (GPIO26), TMS/TCK (GPIO22/21): programming/debug link of the AGRV2KL48 (an external DAP-Link/J-Link is the documented way; the RP2040 as programmer is not verified)
+         DCLK/DATA0 (GPIO10/11), nCONFIG (GPIO26), CONF_DONE (GPIO27), nSTATUS (GPIO28): loading of the SRAM FPGA (AG10KL144) at every power-up, no configuration flash; JTAG header J2 for development
 ```
 
 ## SPI protocol (gateware/rtl/spi_slave.v)
 
 16-bit words, mode 0, MSB first, CS low for a whole transaction. First word = command: `00..` FIFO read (all following words are FIFO words, 0 if empty), `01aa aaaa ----`
-register read (next word = value), `10aa aaaa dddddddd` register write. The FPGA samples SCK with its 108.48 MHz PLL clock, so SCK can be up to about 12 MHz (firmware: 8 MHz).
+register read (next word = value), `10aa aaaa dddddddd` register write. The FPGA samples SCK with its 108.48 MHz PLL clock, so SCK can be up to about 13 MHz (firmware: 8 MHz).
 Registers: `firmware/app/fpga_if.h` (ctrl, margin, FIFO level, id 0xA5, pause thresholds, IRQ level, version 2, activity/seq, clip count).
 
 ## Word formats (gateware/rtl/event_pack.v)
@@ -47,7 +47,7 @@ These vectors have no noise on the word level beyond what the models produce, no
    The SPI logic of the FPGA now runs from the 108.48 MHz PLL clock, SCK up to about 12 MHz: 8 MHz = 500 k words/s, four times the peak rate. The blocking SDK calls in `fpga_if.c` are still too slow
    at that rate (about 2 us per word without DMA): a DMA read in bursts is needed. The register 7 / IRQ level is fixed at 32 words. Details and the timing margin of the fast domain: `gateware/README.md`.
 2. **Time base:** type A has none, type B restarts at 0 when the detectors are re-armed (gain change); the firmware has to add an epoch offset. A common time base would help to correlate A and B or to log.
-3. **Pins:** the NRST/programming pins (GPIO21/22/26) are untested; the RP2040 as programmer needs an AGM-compatible debug protocol (not known).
+3. **FPGA loading:** the passive serial sequence and the MSEL setting (000) follow the Cyclone III handbook and are not verified for the AGM part; the bitstream (81 kB) has to be linked into the firmware or stored in the RP2040 flash.
 4. **USB:** only a text console is sketched; a binary protocol with frame records, config commands and a PCAP/Wireshark export are still to be defined.
 5. **Resource limit:** the AGRV2KL48 is at 84 % of its LUTs and the router stops at about this level (logic tile packing); every new function has to be paid for with savings elsewhere.
 6. The decoders were tested with the model's signals only: tolerances (window grid jitter of one window, merged pauses, tag SOF alignment) have to be checked with real recordings.

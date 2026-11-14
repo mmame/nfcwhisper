@@ -7,6 +7,7 @@
 #include "hardware/adc.h"
 #include "hardware/gpio.h"
 #include "fpga_if.h"
+#include "fpga_config.h"
 #include "../proto/proto.h"
 #include "../agc/agc.h"
 
@@ -14,7 +15,8 @@
 #define PIN_GAIN_B 1
 #define PIN_RSSI   29        /* ADC input 3 */
 #define PIN_IRQ    20
-#define PIN_NRST   26
+extern const uint8_t fpga_rbf[];                  /* top_sniffer_slave.rbf linked into the firmware (CMake: binary include), TODO */
+extern const unsigned fpga_rbf_len;
 #define PIN_LED    25
 
 static a_dec_t adec;
@@ -91,10 +93,11 @@ int main(void)
     gpio_init(PIN_GAIN_A); gpio_set_dir(PIN_GAIN_A, GPIO_OUT);
     gpio_init(PIN_GAIN_B); gpio_set_dir(PIN_GAIN_B, GPIO_OUT);
     set_gain(0);
-    gpio_init(PIN_NRST); gpio_set_dir(PIN_NRST, GPIO_OUT); gpio_put(PIN_NRST, 1);   /* FPGA reset released (open-drain style: could be an input with pull-up) */
     gpio_init(PIN_IRQ); gpio_set_dir(PIN_IRQ, GPIO_IN);
     gpio_init(PIN_LED); gpio_set_dir(PIN_LED, GPIO_OUT);
     adc_init(); adc_gpio_init(PIN_RSSI);
+    if (!fpga_configure(fpga_rbf, fpga_rbf_len)) { printf("# FPGA configuration failed (nSTATUS / CONF_DONE)
+"); }
     fpga_init();
     agc_init(&agc);
     printf("# RFIdSniffer sketch: FPGA id %02x version %02x\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION));

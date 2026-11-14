@@ -134,3 +134,12 @@ What it would buy: the LUT/packing pressure goes away (type B phase tracking, mo
 `firmware-plan.md`), RAM for raw sample capture (414 kbit is about 40000 10-bit samples = 3 ms at 13.56 MS/s), 2 PLLs, enough pins for a second ADC. What it costs: a new schematic page and footprint
 (LQFP-144, 20 x 20 mm), the 1.2 V and 2.5 V regulators, configuration (flash or loader), the missing pin-out documentation, and more board area. Price and tool chain (Supra) are the same class as for the AGRV2KL48.
 Recommendation: worth it if direct sampling / raw capture / DSP are on the roadmap; for the passive A/B sniffer alone the AGRV2KL48 fits (84 %) but has no reserve.
+
+
+## Decision 2 (2026-11-14): AG10KL144
+
+The schematic was changed again, now to the AG10KL144 (option D): page 1 (1.2 V and 2.5 V regulators), page 3 (LQFP-144 symbol, decoupling, passive serial configuration nets, JTAG header, MSEL resistors) and page 2
+(RP2040 nets DCLK, DATA0, nCONFIG, CONF_DONE, nSTATUS, TDI, TDO). No configuration flash: the RP2040 loads the bitstream (user decision). Gateware: the same RTL, PLL type **PLLV** at 81.36 MHz
+(6 x 13.56 MHz; the PLL and PLLVE types crash af.exe on this device in Supra 2026.03; a 108.48 MHz PLL gave only 0.4 ns setup slack, 81 MHz gives about 3.8 ns), pin file for the LQFP-144.
+Supra result: **1791 of 10960 LUTs (16 %), 958 registers, PLL 1 of 2, bitstream (slave file 81 kB), fast domain Fmax about 118 MHz against 81.4 MHz (setup slack 3.8 ns)**; both top-level testbenches pass.
+The AGRV2KL48 variant (files in `gateware/supra/agrv2k_version` and `tools/layout/agrv2k_version`) is kept for reference.

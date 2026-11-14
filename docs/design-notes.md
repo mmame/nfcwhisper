@@ -14,29 +14,34 @@
 
 Not included in the repo: vendor PDFs. IDs: Gowin DS841, UG842, UG843, UG293, UG290; Relmon MS9280 V1.3; LCSC C1509021.
 
-## Power (changed 2026-11-14: FPGA is now the AGM AGRV2KL48)
+## Power (changed 2026-11-14: FPGA is now the AGM AG10KL144)
 
-`VBUS_RAW` (USB-C) -> PTC F1 (0.5 A) -> ferrite L1 -> `VBUS` -> AMS1117-3.3 -> `+3V3`. The FPGA (AGM AGRV2KL48, LQFP-48, 2K LUT) needs only 3.3 V (VDD33 on 5 pins);
-it is fed through the ferrite L2 as `+3V3_F` (AGM application guide: separate branch recommended) with 5 x 1 uF + 4.7 uF. The 1.2 V regulator (AMS1117-1.2), its capacitors and the
-`+1V2`/`+1V2_F` rails were removed. RP2040 core (`+1V1`) comes from its own regulator. The previous Gowin GW1NZ-LV1 variant is described in the git history (commit 9414aa2 and earlier).
+`VBUS_RAW` (USB-C) -> PTC F1 (0.5 A) -> ferrite L1 -> `VBUS` -> AMS1117-3.3 -> `+3V3` -> AMS1117-1.2 (U2) -> `+1V2` -> ferrite L2 -> `+1V2_F` (FPGA core VCCINT 1.2 V and PLL digital supply);
+`VBUS` -> AMS1117-2.5 (U10; the 2.5 V regulator needs an input of at least 3.6 V, so it is fed from VBUS, not from 3.3 V) -> `+2V5` (PLL analog supply VCCA 2.5 V). I/O banks: `+3V3`.
+RP2040 core (`+1V1`) comes from its own regulator. History: GW1NZ-LV1 (1.2 V core) -> AGRV2KL48 (3.3 V only) -> AG10KL144; the earlier variants are in the git history and in `tools/layout/*_version`.
 
-## FPGA pin allocation (AGRV2KL48, LQFP-48, symbol pin numbers)
+## FPGA pin allocation (AG10KL144, LQFP-144, symbol pin numbers)
 
 | Function | FPGA pins | RP2040 |
 |---|---|---|
-| 13.56 MHz clock in (IO_GB, the only global clock pin of the LQFP-48) | 2 | - |
-| ADC data D0..D9 | 10 .. 19 | - |
-| ADC OTR, ADC clock (FPGA output) | 20, 21 | - |
-| SPI CS / SCK / MOSI / MISO / IRQ | 22, 25, 26, 27, 28 | GPIO17 / 18 / 19 / 16 / 20 |
-| FIELD_CLK (carrier comparator, not used by the gateware yet) | 29 | - |
-| TMS / TCK (2-wire debug/programming) | 34, 37 | GPIO22 / 21 |
-| NRST (internal pull-up) | 7 | GPIO26 |
-| power / ground / NC | VDD33: 1, 9, 24, 36, 48; GND: 8, 23, 44, 47; NC: 3..6 | - |
+| 13.56 MHz clock in (CLK2, PLL input) | 24 | - |
+| FIELD_CLK (CLK3, carrier comparator, not used by the gateware yet) | 25 | - |
+| ADC data D0..D9 | 1, 2, 3, 7, 10, 11, 28, 30, 31, 32 | - |
+| ADC OTR, ADC clock (FPGA output) | 33, 34 | - |
+| SPI CS / SCK / MOSI / MISO / IRQ | 73, 74, 75, 76, 77 | GPIO17 / 18 / 19 / 16 / 20 |
+| Configuration (passive serial): DCLK, DATA0, nCONFIG, nSTATUS, CONF_DONE | 12, 13, 14, 9, 92 | GPIO10 (SPI1 SCK), GPIO11 (SPI1 TX), GPIO26, GPIO28, GPIO27 |
+| nCE | 21 (GND) | - |
+| MSEL0 / MSEL1 / MSEL2 (1 k to GND each: 000, check the mode table) | 94, 96, 97 | - |
+| JTAG TDI / TCK / TMS / TDO (header J2) | 15, 16, 18, 20 | GPIO23 / 21 / 22 / 24 |
+| VDDC (1.2 V, `+1V2_F`) | 5, 29, 45, 61, 78, 102, 116, 134 | - |
+| VDDD_PLL0/1 (1.2 V), VDDA_PLL0/1 (2.5 V) | 37, 109; 35, 107 | - |
+| VDDIO1..8 (3.3 V), GND, GNDA_PLL0/1 | 17, 26, 40, 47, 56, 62, 81, 93, 117, 122, 130, 139; many; 36, 108 | - |
 
-Unused I/O pins: 30..33, 35, 38..43, 45, 46. The header J2 (6 pin): 1 +3V3, 2 TMS, 3 TCK, 4 NRST, 5 free, 6 GND, for an AGM DAP-Link or J-Link. The pin file for Supra is `gateware/supra/top_sniffer.ve`.
-Programming from the RP2040 itself (a CMSIS-DAP style firmware on GPIO21/22/26) is not verified. The old Gowin pin table (QN48) is in the git history.
+Notes: the bitstream (about 80 kB, `top_sniffer_slave.rbf` of the Supra flow) is loaded by the RP2040 at every power-up (no configuration flash), pull-ups 10 k on nCONFIG, nSTATUS and CONF_DONE.
+The pin names come from the LCSC symbol (they are those of the Altera EP3C5E144, which the AGM part is said to replace); the MSEL setting for passive serial is not in the AGM data sheet.
+Unused pins (ASDO 6, nCSO 8, nCEO 101, INITDONE 98, DEVOE/DEVCLRn 86/87 and all other I/O) are left open. Supra pin numbers = package pin numbers (`gateware/supra/top_sniffer.ve`).
 
-RP2040 GPIOs in use for analog control: GPIO0/1 (gain select), GPIO29 (RSSI). Free: GPIO2..15 (except where used by the schematic), GPIO23, 24, 27, 28 (previously Gowin TDI/TDO/DONE/READY). SWD header: SWCLK, SWDIO, GND. LED on GPIO25.
+RP2040 GPIOs in use for analog control: GPIO0/1 (gain select), GPIO29 (RSSI); for the FPGA: GPIO10/11 (configuration data/clock), GPIO16..20 (SPI, IRQ), GPIO21..24 (JTAG), GPIO26..28 (nCONFIG, CONF_DONE, nSTATUS). SWD header: SWCLK, SWDIO, GND. LED on GPIO25.
 
 ## Analog chain
 
