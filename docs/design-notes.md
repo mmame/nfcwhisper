@@ -9,7 +9,7 @@
 | Gowin UG842 v1.6.8 (GW1NZ-1 pinout) | QN48 pins, supply ranges | read (Chinese, translated) |
 | Gowin UG293 v1.3.4 (schematic guide) | decoupling, MODE, READY/DONE/RECONFIG_N, power-up | read |
 | Gowin UG290 v2.9.2 (programming) | internal flash via JTAG only, TCK 1.3 .. 30 MHz, do not toggle RECONFIG_N | read only the relevant parts |
-| MS9280 datasheet V1.3 | modes, reference decoupling, 35 MSPS max | read; figure 3 (reference decoupling) is ambiguous in the text |
+| MS9280 datasheet V1.3 | modes, reference decoupling, 35 MSPS max | read; 2026-11-14: pin table and the mid-supply / 1 V mode (table 1: MODE, REFTS, REFBS = AVDD/2, REFSENSE shorted to VREF) compared with the schematic and PCB nets of U6: identical. Reference caps (figure 3) use 1 uF where the datasheet shows 0.1 uF (larger, fine). Series resistor at AIN must be <= 20 ohm (R21 = 10 ohm). |
 | Reference RP2040 design (BOM + netlist of another EasyEDA project) | USB-C, ESD, 22 ohm, crystal, flash, LDO | netlist compared with this design, deviations listed below |
 
 Not included in the repo: vendor PDFs. IDs: Gowin DS841, UG842, UG843, UG293, UG290; Relmon MS9280 V1.3; LCSC C1509021.
