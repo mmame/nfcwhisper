@@ -100,5 +100,5 @@ Source, files and documentation: https://github.com/mmame/nfcwhisper (EasyEDA Pr
 
 ## Bill of materials and ordering
 
-`manufacturing/NFCwhisper_BOM.csv` (43 positions), `manufacturing/NFCwhisper_CPL.csv` (JLCPCB format), `manufacturing/NFCwhisper_Gerber.zip`.
-Excluded from assembly: AE1 (the coil), C58 and R22 (not fitted by design). See `manufacturing/README.md` for the order notes.
+`manufacturing/NFCwhisper_BOM.csv` (44 positions), `manufacturing/NFCwhisper_CPL.csv` (JLCPCB format), `manufacturing/NFCwhisper_Gerber.zip`.
+Excluded from assembly: AE1 (the coil), C44, C58 and R22 (not fitted by design). See `manufacturing/README.md` for the order notes.
