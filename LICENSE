@@ -12,7 +12,7 @@ Each part is under its own licence. The full texts are in the LICENSES/ folder
 | Firmware (RP2040) | firmware/ | GPL-3.0-or-later |
 | Gateware (FPGA HDL, models, testbenches, build scripts) | gateware/ (without gateware/bitstream/), model/, tools/ | GPL-3.0-or-later |
 | FPGA bitstream binaries | gateware/bitstream/ | GPL-3.0-or-later (built from the gateware above; the source is gateware/rtl/) |
-| Hardware design (schematic, PCB, library parts, antenna, Gerber/BOM/CPL) | RFIdSniffer.eprj2, manufacturing/, tools/coil/, docs/img/ (board images) | CERN-OHL-S-2.0 |
+| Hardware design (schematic, PCB, library parts, antenna, Gerber/BOM/CPL) | NFCwhisper.eprj2, manufacturing/, tools/coil/, docs/img/ (board images) | CERN-OHL-S-2.0 |
 | Documentation | README.md, docs/, firmware/README.md, gateware/README.md, tools/README.md, manufacturing/README.md | CC-BY-SA-4.0 |
 
 Why these licences

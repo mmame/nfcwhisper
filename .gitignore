@@ -8,3 +8,4 @@ gateware/sim/*.vvp
 gateware/syn/*.json
 gateware/syn/*.log
 firmware/test/*.exe
+NFCwhisper_backup/

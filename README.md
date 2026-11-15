@@ -44,18 +44,17 @@ Top side, rendered from the Gerber files. Logo and name are vector silkscreen (`
 ## Project files
 
 The repository root is the EasyEDA Pro project folder (`Documents/PlatformIO/Projects/RFIdSniffer`) and
-`RFIdSniffer.eprj2` is **the** project (schematic + PCB). It is EasyEDA Pro's local project file: a SQLite database with
+`NFCwhisper.eprj2` is **the** project (schematic + PCB). It is EasyEDA Pro's local project file: a SQLite database with
 version history, written by EasyEDA on every save (about 4 MB, so every commit of it adds that much). Do not edit it by
 hand and do not move it while EasyEDA has the project open.
 
-`RFIdSniffer_backup/` holds EasyEDA's automatic backups (`.epro2`, a zip archive) and is not tracked. If a portable copy is
-ever needed: File > Export in EasyEDA Pro writes an `.epro2` that File > Open can read.
+If a portable copy is ever needed: File > Export in EasyEDA Pro writes an `.epro2` that File > Open can read.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
-| `RFIdSniffer.eprj2` | the EasyEDA Pro project (schematic + PCB) |
+| `NFCwhisper.eprj2` | the EasyEDA Pro project (schematic + PCB) |
 | `manufacturing/` | BOM (CSV) and a Gerber export of the **unrouted** placement (for reference only, not for ordering) |
 | `docs/design-notes.md` | design decisions, pin allocation, numbers and open points |
 | `docs/firmware-plan.md`, `docs/gateware-spec.md` | analysis against the Proxmark3 approach, gateware/firmware plan |
@@ -116,7 +115,7 @@ Open source, compatible with the Proxmark3 project this design builds on (credit
 | Part | Licence |
 |---|---|
 | Software and gateware (`firmware/`, `gateware/`, `model/`, `tools/`) | GPL-3.0-or-later |
-| Hardware design (`RFIdSniffer.eprj2`, `manufacturing/`, board images) | CERN-OHL-S-2.0 (Open Source Hardware) |
+| Hardware design (`NFCwhisper.eprj2`, `manufacturing/`, board images) | CERN-OHL-S-2.0 (Open Source Hardware) |
 | Documentation | CC-BY-SA-4.0 |
 
 Details and the full licence texts: [LICENSE](LICENSE) and [LICENSES/](LICENSES/).
