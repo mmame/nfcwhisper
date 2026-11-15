@@ -73,12 +73,13 @@ RP2040 GPIOs in use for analog control: GPIO0/1 (gain select), GPIO29 (RSSI); fo
 * `R53` (0 ohm, 0402, C17168) between the new net `VMID_BUF` and `VMID`: pins 6 and 7 of the VMID buffer (U7B) now sit on `VMID_BUF`, all VMID loads (C41, ADC REFTS/REFBS/MODE, bias dividers, comparator) stay on `VMID` behind `R53`.
   With 0 ohm nothing changes electrically; a 10..47 ohm resistor isolates the 1 uF `C41` from the buffer if the bench shows ringing (COS2353SR datasheet: G = +1 with more than about 100 pF).
 * `C58` (3.3 pF, C1565, **not in the BOM**, i.e. do not place) across the gain network (`OPA_OUT` to `OPA_INN`): optional compensation of the capacitance at the inverting input (74HC4052). Fit only if the step response rings; a smaller value (1 pF) suits the x11 setting better (100 k feedback).
-* **Analog supply `+3V3A` for the ADC (island B, schematic done, PCB open):** `R54` (10 ohm, 0402, C25077, same part as R21) from `+3V3` to `+3V3A`; on `+3V3A`: MS9280 AVDD (pin 28), `C31` 1 uF, `C33` 10 uF and the VMID divider `R16`,
-  so that `VMID` = AVDD/2 as the MS9280 mid-scale mode requires. DRVDD (pin 2) and `C32` stay on `+3V3`, as do U7, U8, U9, D6, D7. At 32 mA the resistor drops 0.32 V (AVDD about 2.98 V; datasheet range 2.7..5.5 V, data given for 3 V),
-  the corner with 11 uF is about 1.4 kHz (no LC resonance in the signal band, unlike a ferrite bead). Replace `R54` by a smaller value after the first measurement if the drop is unwanted. Two earlier part numbers were wrong while preparing this
-  (C11702 is 1 kohm, not 1 ohm): always check the device name in the BOM after placing.
-  PCB: a `+3V3A` pour island on L2 only (GND planes stay unbroken) under the analog half of U6 (pins 15 to 28) with `R54` at its edge; the islands' boundary must not be crossed by tracks on L1 (their reference is L2), the ADC data bus
-  leaves on the digital half of the package. DRVDD and C32 stay outside.
+* **Analog supply `+3V3A` for the ADC (island B, schematic done, PCB open):** pi filter `+3V3` -> `C59` (1 uF) -> ferrite `L3` (BLM18PG121SN1D, C14709, as L1/L2) -> net `AVDD_F` -> `R54` (2.2 ohm 0603, C22939, 1 %, 100 mW) -> `+3V3A` with `C31` (1 uF), `C33` (10 uF)
+  and the new `C73` (1 uF). On `+3V3A`: MS9280 AVDD (pin 28), its caps and the VMID divider `R16`, so that `VMID` = AVDD/2 as the MS9280 mid-scale mode requires. DRVDD (pin 2) and `C32` stay on `+3V3`, as do U7, U8, U9, D6, D7.
+  Why 2.2 ohm: the CLK pin may not exceed AVDD + 0.3 V and the FPGA drives it with 3.3 V, so the drop must stay below about 0.1 V (2.2 ohm x 32..37 mA = 0.07..0.08 V, AVDD about 3.2 V); the resistor also damps the L-C resonance of the ferrite with
+  the capacitors (about 0.2 uH and 12 uF, roughly 100 kHz). The ferrite gives the attenuation at 13.56 and 81 MHz that a resistor alone cannot (estimates, not measured). The ADC current at 13.56 MHz is not known (31.7 mA typ, 36.7 mA max
+  at 35 MHz): measure the voltage across `R54` on the first board. Earlier part numbers I proposed were wrong (C11702 is 1 kohm): the device name was checked after placing (C22939 = 2.2 ohm, 0603).
+  PCB: a `+3V3A` pour island on L2 only (GND planes stay unbroken) under the analog half of U6 (pins 15 to 28); `R54`, `L3`, `C59`, `C73` at its edge, the islands' boundary must not be crossed by tracks on L1 (their reference is L2),
+  the ADC data bus leaves on the digital half of the package. The vias of the pads that moved to `+3V3A` (U6 pin 28, C31, C33, R16, C73, R54 pin 2) must get the island net; `C59`, `L3` pin 1 and R54 pin 1 side stay on `+3V3`/`AVDD_F`.
 * MS9280 pin 20 (CLAMPIN) tied to `VMID` (the pin is a high impedance input, CLAMP is low).
 * Importing these into the routed PCB needs: tie pin 20 to pin 21 (VMID) with a short track, split the VMID net at U7B pins 6/7 with `R53`, place `R53` and (optionally) `C58`.
 
