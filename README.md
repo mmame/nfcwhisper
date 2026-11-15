@@ -17,20 +17,20 @@ Inspired by the analog HF receive path of the classic Proxmark3, but with a diff
                                                                                    Host PC
 ```
 
-**Status: work in progress.** Schematic (5 pages) is complete; the PCB placement predates the latest schematic changes and is
-**not routed**. Nothing has been built or measured. The FPGA gateware and the RP2040 firmware do not exist yet; a Python model
-and a gateware spec draft are in progress.
+**Status: work in progress, first prototype files exported (nothing built or measured yet).** The schematic (6 pages) is complete, the 4-layer PCB is placed and routed and
+the EasyEDA DRC is clean (2026-11-15); Gerbers, BOM and CPL were exported but **not ordered**. The FPGA gateware (sniffer for type A and B, card emulation for type A) is simulated and routed in AGM Supra but
+never ran on hardware; the RP2040 firmware is written and partly unit-tested on the PC, but was never built with the Pico SDK. Every analog value is a first guess that needs the bench.
 
 | Area | State |
 |---|---|
-| Schematic | done, 6 pages (page 6: card emulation load modulator, not yet in the PCB); FPGA changed to the AGM AG10KL144 on 2026-11-14 (1.2 V and 2.5 V regulators, passive serial configuration by the RP2040, no JTAG/SWD headers); field-clock input (FIELD_CLK), software gain select (74HC4052), RSSI tap |
+| Schematic | done, 6 pages: power/USB, RP2040, FPGA (AGM AG10KL144, passive serial configuration by the RP2040), ADC and analog stage (MS9280, COS2353SR, 74HC4052 gain select, RSSI tap, analog supply `+3V3A` with a pi filter), RF front end (PCB coil as component `ANT_PCB_COIL_4T`, tuning C43 15 pF + C44 3.3 pF, envelope detector, field clock comparator), load modulator for card emulation (type A, C62 + R49 + Q1/Q2) |
 | PCB outline | 171.2 x 54 mm (ID-1 height, ~2x length), corner radius 3.18 mm |
-| Stack-up | 4 copper layers selected (dielectric values **not** reviewed) |
-| PCB coil | 4-turn rectangular spiral, ID-1 card size, rounded corners, feed pair on the right edge |
-| Placement | **stale**: automatic placement for the earlier part set (GW1NZ FPGA, 1.2 V regulator); after the FPGA changes (GW1NZ -> AGRV2KL48 -> AG10KL144) run *Update PCB* and place again (layout postponed) |
-| Copper pours, routing | **not done** (coil zone must stay free of copper on all layers) |
-| DRC | 326 "connection errors" (= unrouted), 4 intentional markers (see below), 1 netlist note |
-| Gateware / firmware | Verilog for type A and B (detectors, FIFO, SPI, level monitor) in `gateware/`, bit-exact simulation against the Python models; routes in AGM Supra for the AG10KL144 (1791 of 10960 LUTs, SPI logic on the 81 MHz PLL clock), not loaded on hardware; RP2040: only the gain control core (`firmware/agc/`, compiled for Cortex-M0+, not run on hardware), see `docs/agc.md` |
+| Stack-up | 4 copper layers (dielectric values **not** reviewed): L1 signals + GND pour, L2 `+3V3` plane with an L-shaped `+3V3A` island, L3 GND, L4 signals + GND pour |
+| PCB coil | 4-turn rectangular spiral, ID-1 card size, one footprint (`ANT_PCB_COIL_4T`, 0.7 mm tented pads); no copper pours under it |
+| Placement, routing | done by hand, routed (Freerouting helper scripts in `tools/layout/` were used for part of it) |
+| DRC | clean in EasyEDA (a constraint region with its own rule covers the intended markers where the coil copper meets its pads); the DRC does not rebuild pours, rebuild them (Shift+B) before exporting |
+| Manufacturing files | `manufacturing/`: Gerber zip (4 layers + drills), BOM, CPL (JLCPCB format), design rules; **not ordered**, see `manufacturing/README.md` |
+| Gateware / firmware | Verilog for type A and B (detectors, FIFO, SPI, level monitor) plus card emulation (`emu_*.v`, version 4) in `gateware/`, bit-exact simulation; AGM Supra: 3004 of 10960 LUTs (27 %), Fmax 46.6 MHz (13.57 MHz constraint), bitstreams in `gateware/bitstream/` (passive serial `.rbf`, SRAM `.prg`), never loaded on hardware; RP2040: gain control (`firmware/agc/`), ISO-DEP card side (`firmware/emu/`, PC unit test), FPGA configuration (`firmware/app/fpga_config.c`), main application; none of it was built with the Pico SDK or run on hardware |
 | Model | `model/`: Python signal-chain model + Proxmark3-style type A detector for comparison (first results in `docs/firmware-plan.md`, section 8) |
 
 ![PCB overview](docs/img/pcb_overview.png)
@@ -76,7 +76,6 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
 | AMS1117-3.3 / -1.2 / -2.5 | C6186 / C347218 / C6187 | Basic / Extended / see LCSC | 3.3 V, FPGA core, PLL supply (the 2.5 V one runs from VBUS) |
 | 13.56 MHz oscillator | C295517 | Extended | |
 | BAT54WS | C388592 | Extended | detector and clamp diodes |
-| U.FL connector | C434808 | Extended | unpopulated measuring port at the antenna |
 
 "see note": the class was not looked up for these two. Resistors and decoupling capacitors are 0402, decoupling uses 1 uF
 0402 (C52923) instead of 100 nF. Bulk parts: 22 uF 1206 (C1..C3), 10 uF 0805 (C33, C39).
