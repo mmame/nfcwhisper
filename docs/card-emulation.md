@@ -19,12 +19,15 @@ Anything that depends on the analogue behaviour (frame delay, modulation depth, 
 
 ## Hardware (schematic page `6_Card_Emulation`)
 
-* `Q1`, `Q2` 2N7002 (C8545, JLCPCB basic): common source, gates tied, `Q1` drain to `R49` (330 ohm, C25104) to `ANT_P`, `Q2` drain to GND. Two transistors in
-  series opposition, because a single FET would conduct through its body diode on the negative half of the RF swing and load the coil in the off state (and rectify).
+* **Switch branch:** `ANT_P` -> `C62` (22 pF, C1555) -> `R49` (330 ohm, C25104) -> `Q1` drain; `Q1`/`Q2` are 2N7002 (C8545, JLCPCB basic) back to back with a common source,
+  `Q2` drain to GND. The two FETs in series opposition remove the body diode path. **`C62` is essential** (found in a review, it was missing in the first version): the
+  antenna swings symmetrically around GND and the gates are at GND, so a FET channel conducts on every negative half wave beyond its threshold (about 1 to 2.5 V) even with the
+  gates low. Without `C62` the "off" switch would clamp the coil through `R49` as soon as the pickup exceeds about 2 V peak, which damps and distorts the passive sniffer path too.
+  With `C62` the node behind it settles to a DC level (the FETs act as a clamp that charges `C62` once), so the off state only shows `C62` in series with the FET
+  capacitance (about 4 to 5 pF); the on state is `R49` plus about 16 pF (amplitude and phase modulation).
 * `R50` 22 ohm gate series resistor from `LOAD_MOD`; `R51` 100 k keeps the gates low while the FPGA is not configured; `R52` 1 M biases the floating common source node.
 * `LOAD_MOD` is FPGA pin **126** (next to `FIELD_CLK` on pin 125, left package side, close to the coil). The pin is in `gateware/supra/top_sniffer.ve`.
-* The coil is already tuned by `C43` (47 pF) and `C44` (10 pF trimmer) on page 5, so the sniffer path and the emulator share the antenna. The switch adds a few pF in the off
-  state (Coss of the two FETs in series, about 5 pF): re-trim with `C44`.
+* The coil is tuned by `C43` (15 pF) and `C44` (3.3 pF) on page 5; the sniffer path and the emulator share the antenna. See *Antenna tuning budget* below.
 * Modulation depth: start with 330 ohm; a lower value gives a deeper modulation (more range, more detuning of the reader). Tune on the bench with a real reader, `R49` has an
   0402 footprint and is a basic part, a parallel resistor can be added.
 * Voltage on `ANT_P`: next to a reader the resonant coil can reach well above 10 V peak. The FETs (50/60 V) tolerate it; the existing clamps (D3/D5/D6, D7/D8) protect the
@@ -32,6 +35,25 @@ Anything that depends on the analogue behaviour (frame delay, modulation depth, 
 * **PCB:** the parts exist only in the schematic. In EasyEDA use "Update PCB from schematic", place `Q1`, `Q2`, `R49`..`R52` next to `AE1` (the coil, short loop, outside the coil
   copper-free zone), route `LOAD_MOD` from pin 126 and re-run DRC. The existing routing is not touched by the schematic change (the parts are new). `manufacturing/RFIdSniffer_BOM.csv`
   already lists the new parts; the CPL/Gerbers do not.
+
+### Antenna tuning budget (estimate, measure before trusting it)
+
+Target: 13.56 MHz with L about 2.9 uH (model without parasitics, +-15 %) needs about 47.5 pF in total. Contributions at `ANT_P` (typical data sheet values from memory, not
+measured):
+
+| Contribution | pF |
+|---|---|
+| `C43` 15 pF + `C44` 3.3 pF (fixed 0402 parts) | 18 |
+| `C45` 22 pF in series with `D3`/`D4` (BAT54, about 10 pF each) | about 7 |
+| `C48` 3.3 pF in series with `D7`/`D8` and the comparator input | about 3 |
+| modulator off state (`C62` in series with the two FET capacitances) | about 4 to 5 |
+| track, pads, coil self capacitance | about 5 to 8 |
+| **Total** | **about 37 to 41**, i.e. about 15 MHz unloaded with L = 2.9 uH (14 to 16 MHz for L = 2.5 to 3.3 uH) |
+
+The first version had `C43` 47 pF + `C44` 10 pF (57 pF of fixed capacitance, total about 75 to 90 pF, resonance around 10 to 11 MHz): too low. This version aims at about 15 MHz unloaded,
+because a reader field with the modulator and the detector loads the coil further down. **Measure the coil (NanoVNA with a pickup loop, or an LC meter) before assembly and fix
+`C43`/`C44` for the measured value.** The envelope detector also damps the tank (Q drops about 2x), which helps the broadband sniffer. The switch capacitance is voltage dependent;
+if that shows on the bench, replace the switch or increase the series capacitor ratio (see `C62`).
 
 ## Gateware (`gateware/rtl/emu_*.v`, version 4)
 

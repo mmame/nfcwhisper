@@ -1,5 +1,5 @@
-const spec={swap:[],uuid:"b1de6a649fba8e71",title:["RF front end: PCB coil, tuning, U.FL test port, envelope detector",80,740],
- texts:[["PCB spiral coil, AE1 (ANT_P / GND)",60,540],["Tuning: C43 47pF, C44 10pF (trim), R22 damping (DNP)",160,560],["Field clock recovery (source selectable in gateware): ANT_P -> 3.3 pF -> comparator -> FIELD_CLK to FPGA pin 33",560,372],["RSSI tap -> RP2040 GPIO29 (ADC3)",560,180],["Envelope detector: C45, D3..D5, C46/R24; D6 clamps to 3V3",470,560]],
+const spec={swap:[["C43","C1548"],["C44","C1565"]],uuid:"b1de6a649fba8e71",title:["RF front end: PCB coil, tuning, envelope detector",80,740],
+ texts:[["PCB spiral coil, AE1 (ANT_P / GND)",60,540],["Tuning: C43 15pF + C44 3.3pF (about 47 pF total with parasitics), R22 damping (DNP)",160,560],["Field clock recovery (source selectable in gateware): ANT_P -> 3.3 pF -> comparator -> FIELD_CLK to FPGA pin 33",560,372],["RSSI tap -> RP2040 GPIO29 (ADC3)",560,180],["Envelope detector: C45, D3..D5, C46/R24; D6 clamps to 3V3",470,560]],
  netmap:{
  AE1:{"1":"ANT_P","2":"GND"},
  C43:{"1":"ANT_P","2":"GND"}, C44:{"1":"ANT_P","2":"GND"}, R22:{"1":"ANT_P","2":"GND"},
