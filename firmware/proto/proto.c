@@ -290,3 +290,13 @@ void b_flush(b_dec_t *d)
     if (d->ne) b_finish_reader(d, false);
     if (d->t_active) b_finish_tag(d, false);
 }
+
+/* ---- dual mode: split the word stream at the marker words ---- */
+void dual_init(dual_t *d, a_dec_t *a, b_dec_t *b) { d->a = a; d->b = b; d->stream = -1; }
+void dual_reset(dual_t *d) { d->stream = -1; }
+void dual_feed_word(dual_t *d, uint16_t w)
+{
+    if ((w & 0xFFFEu) == DUAL_MARK_A) { d->stream = w & 1; return; }
+    if (d->stream == 0) a_feed_word(d->a, w);
+    else if (d->stream == 1) b_feed_word(d->b, w);
+}

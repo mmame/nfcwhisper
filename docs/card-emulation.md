@@ -71,7 +71,7 @@ In emulation mode the FIFO carries emulation words (`{4'hE, flags, 0, nbytes}` h
 * **Layer 4 path**: after RATS (SAK bit 5 must be set, default SAK 0x20) all frames go to the FIFO. The RP2040 loads its answer byte by byte (one chip select, the SPI slave takes
   register writes back to back), the gateware appends CRC_A and starts the answer at the latest of "frame delay over" and "go".
 
-Synthesis and place and route (AGM Supra, AG10KL144, `gateware/supra/run_supra.sh`): **3148 of 10960 LUTs (28 %), 1604 registers** (with the protocol detector of gateware version 5), Fmax 37 to 42 MHz against the 13.57 MHz constraint (81 MHz domain: 91 to 98 MHz); bitstream generated. Bitstreams of this build in `gateware/bitstream/` (all from the same place and route run, gateware version 5):
+Synthesis and place and route (AGM Supra, AG10KL144, `gateware/supra/run_supra.sh`): **3251 of 10960 LUTs (29 %), 1666 registers** (with protocol detector and dual mode, gateware version 6), Fmax 42 to 43 MHz against the 13.57 MHz constraint (81 MHz domain: 106 to 108 MHz); bitstream generated. Bitstreams of this build in `gateware/bitstream/` (all from the same place and route run, gateware version 6):
 
 | File | Use |
 |---|---|

@@ -52,6 +52,45 @@ static int run(const char *dir, const char *name, int is_b)
     return errors != 0;
 }
 
+
+/* ---- dual mode: the word streams of the two single mode vectors, cut into chunks of 3 (A) and 5 (B) words, each chunk preceded by a marker word. Both decoders must
+ *      deliver exactly the frames of the single mode runs, in their own order. Words before the first marker must be dropped. ---- */
+static exp_t expa[64], expb[64]; static unsigned na_exp, nb_exp, na_got, nb_got, dual_err;
+static void cmp_frame(const pf_frame_t *f, const exp_t *e, unsigned nexp_, unsigned *got, const char *who)
+{
+    char dir = f->dir == DIR_READER ? 'R' : 'T';
+    if (*got >= nexp_) { printf("  %s: unexpected extra frame\n", who); dual_err++; }
+    else if (e[*got].dir != dir || e[*got].nbits != f->nbits || e[*got].len != f->len || memcmp(e[*got].data, f->data, f->len) != 0) { printf("  %s: frame %u differs\n", who, *got); dual_err++; }
+    (*got)++;
+}
+static void on_frame_dual(const pf_frame_t *f, void *user) { (void)user; if (f->type == PF_TYPE_A) cmp_frame(f, expa, na_exp, &na_got, "A"); else cmp_frame(f, expb, nb_exp, &nb_got, "B"); }
+static unsigned read_words(const char *path, uint16_t *w, unsigned max)
+{
+    FILE *fp = fopen(path, "r"); unsigned v, n = 0; if (!fp) { perror(path); exit(2); }
+    while (n < max && fscanf(fp, "%x", &v) == 1) w[n++] = (uint16_t)v;
+    fclose(fp); return n;
+}
+static int run_dual(const char *dir)
+{
+    char path[512]; static uint16_t wa[20000], wb[20000]; static a_dec_t ad; static b_dec_t bd; static dual_t du;
+    snprintf(path, sizeof path, "%s/a_expected.txt", dir); load_expected(path); memcpy(expa, expv, sizeof expa); na_exp = nexp;
+    snprintf(path, sizeof path, "%s/b_expected.txt", dir); load_expected(path); memcpy(expb, expv, sizeof expb); nb_exp = nexp;
+    snprintf(path, sizeof path, "%s/a_words.hex", dir); unsigned na = read_words(path, wa, 20000);
+    snprintf(path, sizeof path, "%s/b_words.hex", dir); unsigned nb = read_words(path, wb, 20000);
+    na_got = nb_got = dual_err = 0;
+    a_init(&ad, on_frame_dual, NULL); b_init(&bd, on_frame_dual, NULL); b_reset_time(&bd); dual_init(&du, &ad, &bd);
+    dual_feed_word(&du, 0x1234); dual_feed_word(&du, 0x4001); dual_feed_word(&du, 0xA123);          /* dropped: no marker yet */
+    unsigned ia = 0, ib = 0, chunks = 0;
+    while (ia < na || ib < nb) {
+        if (ia < na) { dual_feed_word(&du, DUAL_MARK_A); for (unsigned k = 0; k < 3 && ia < na; k++) dual_feed_word(&du, wa[ia++]); chunks++; }
+        if (ib < nb) { dual_feed_word(&du, DUAL_MARK_B); for (unsigned k = 0; k < 5 && ib < nb; k++) dual_feed_word(&du, wb[ib++]); chunks++; }
+    }
+    a_flush(&ad); b_flush(&bd);
+    if (na_got != na_exp || nb_got != nb_exp) { printf("  dual: frames A %u/%u, B %u/%u\n", na_got, na_exp, nb_got, nb_exp); dual_err++; }
+    printf("dual mode: %u + %u words in %u chunks -> A frames %u/%u, B frames %u/%u  -> %s (%u errors)\n", na, nb, chunks, na_got, na_exp, nb_got, nb_exp, dual_err ? "FAIL" : "PASS", dual_err);
+    return dual_err != 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "vectors";
@@ -60,5 +99,6 @@ int main(int argc, char **argv)
     int rc = (crc_a(t1, 2) != 0xcd57) + (crc_b(t2, 3) != 0xff71);
     rc += run(dir, "a", 0);
     rc += run(dir, "b", 1);
+    rc += run_dual(dir);
     return rc;
 }

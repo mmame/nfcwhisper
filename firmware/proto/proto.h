@@ -51,4 +51,12 @@ void b_flush(b_dec_t *d);
 /* The FPGA time base (sample counter n of event_pack) restarts at 0 whenever the detectors are started (run bit or re-arm bit written). Call this at that moment,
  * before the first sync word arrives (the first sync word comes only after 8192 samples). */
 void b_reset_time(b_dec_t *d);
+
+/* ---- dual mode (ctrl bit 4): type A and type B words in one FIFO stream, a marker word precedes every change of the stream (gateware/rtl/stream_mux.v) ---- */
+#define DUAL_MARK_A 0xF000u
+#define DUAL_MARK_B 0xF001u
+typedef struct { a_dec_t *a; b_dec_t *b; int stream; /* -1 = no marker seen yet (words are dropped), 0 = type A, 1 = type B */ } dual_t;
+void dual_init(dual_t *d, a_dec_t *a, b_dec_t *b);
+void dual_reset(dual_t *d);                      /* call whenever the FPGA FIFO is flushed or the detectors are started: the FPGA sends a marker first again */
+void dual_feed_word(dual_t *d, uint16_t w);
 #endif

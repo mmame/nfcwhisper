@@ -28,8 +28,9 @@ extern const unsigned fpga_rbf_len;
 
 static a_dec_t adec;
 static b_dec_t bdec;
+static dual_t dual;
 static agc_t agc;
-static bool agc_on = true, mode_b = false, running = false;
+static bool agc_on = true, mode_b = false, mode_dual = false, running = false;
 static uint8_t gain_idx = 0;
 static emu_t emu; static bool emu_on = false, field_on = false;
 #define FIELD_ON_ADC  120     /* RSSI (12 bit) above which a reader field counts as present; placeholder, to be calibrated on hardware */
@@ -60,8 +61,8 @@ static void apply_gain_change(void)
     sleep_us(100);
     fpga_reg_write(REG_DROP_ON, on > 255 ? 255 : on);
     fpga_reg_write(REG_DROP_OFF, off > 255 ? 255 : off);
-    fpga_reg_write(REG_CTRL, (mode_b ? CTRL_MODE_B : 0) | CTRL_RUN | CTRL_REARM);
-    a_flush(&adec); b_flush(&bdec); b_reset_time(&bdec);                   /* the FPGA time base restarts at the re-arm */
+    fpga_reg_write(REG_CTRL, (mode_b ? CTRL_MODE_B : 0) | (mode_dual ? CTRL_DUAL : 0) | CTRL_RUN | CTRL_REARM);
+    a_flush(&adec); b_flush(&bdec); b_reset_time(&bdec); dual_reset(&dual);   /* the FPGA time base restarts at the re-arm */
 }
 
 static void agc_task(void)
@@ -77,12 +78,12 @@ static void agc_task(void)
     if (g != gain_idx) { set_gain(g); apply_gain_change(); }
 }
 
-static void start(bool b)
+static void start(bool b, bool both)
 {
-    mode_b = b; running = true;
-    a_init(&adec, on_frame, NULL); b_init(&bdec, on_frame, NULL); b_reset_time(&bdec);
-    fpga_reg_write(REG_CTRL, (b ? CTRL_MODE_B : 0) | CTRL_RUN | CTRL_FLUSH);
-    printf("# running, mode %c, gain x%u.%u, AGC %s\n", b ? 'B' : 'A', gain_x10[gain_idx] / 10, gain_x10[gain_idx] % 10, agc_on ? "on" : "off");
+    mode_b = b; mode_dual = both; running = true;
+    a_init(&adec, on_frame, NULL); b_init(&bdec, on_frame, NULL); b_reset_time(&bdec); dual_init(&dual, &adec, &bdec);
+    fpga_reg_write(REG_CTRL, (b ? CTRL_MODE_B : 0) | (both ? CTRL_DUAL : 0) | CTRL_RUN | CTRL_FLUSH);
+    printf("# running, mode %c, gain x%u.%u, AGC %s\n", both ? 'D' : (b ? 'B' : 'A'), gain_x10[gain_idx] / 10, gain_x10[gain_idx] % 10, agc_on ? "on" : "off");
 }
 
 /* ---- card emulation glue ---- */
@@ -119,7 +120,7 @@ static void emu_start(const char *args)
     uint16_t atqa = (n == 7) ? 0x0044 : 0x0004; uint8_t sak = 0x20, t[2];
     while (*p == ' ') p++;
     if (parse_hex(p, t, 2, &p) == 2) { atqa = (uint16_t)(t[1] << 8 | t[0]); while (*p == ' ') p++; if (parse_hex(p, t, 1, &p) == 1) sak = t[0]; }   /* ATQA as sent on the air: low byte first */
-    running = false; agc_on = false; set_gain(EMU_GAIN_IDX); mode_b = false;
+    running = false; agc_on = false; set_gain(EMU_GAIN_IDX); mode_b = false; mode_dual = false;
     fpga_reg_write(REG_CTRL, CTRL_FLUSH);
     fpga_emu_config(uid, n, atqa, sak);
     emu_reset(&emu);
@@ -184,8 +185,9 @@ static void console(void)
     }
     if (c0 == 'E' || c0 == 'X' || c0 == 'R') { in_line = true; ll = 0; line[ll++] = (char)c0; return; }
     int c = c0;
-    if (c == 'a') start(false);
-    else if (c == 'b') start(true);
+    if (c == 'a') start(false, false);
+    else if (c == 'b') start(true, false);
+    else if (c == 'd') start(false, true);                                    /* dual: type A and B at the same time */
     else if (c == 's') { running = false; fpga_reg_write(REG_CTRL, 0); a_flush(&adec); b_flush(&bdec); }
     else if (c >= '0' && c <= '3') { agc_on = false; set_gain((uint8_t)(c - '0')); if (running) apply_gain_change(); }
     else if (c == 'g') { agc_on = true; agc_init(&agc); }
@@ -217,7 +219,7 @@ int main(void)
         if (running && (gpio_get(PIN_IRQ) || fpga_fifo_level() > 0)) {                 /* TODO: sleep until the IRQ edge; drain faster than the FIFO fills (type A: 106 k words/s) */
             unsigned n = fpga_fifo_read(words, 256);
             gpio_put(PIN_LED, !gpio_get(PIN_LED));
-            for (unsigned i = 0; i < n; i++) { if (mode_b) b_feed_word(&bdec, words[i]); else a_feed_word(&adec, words[i]); }
+            for (unsigned i = 0; i < n; i++) { if (mode_dual) dual_feed_word(&dual, words[i]); else if (mode_b) b_feed_word(&bdec, words[i]); else a_feed_word(&adec, words[i]); }
         }
     }
 }

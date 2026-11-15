@@ -4,10 +4,10 @@
 // Crossings: packer words -> FIFO: toggle on write + data held for 6 fast clocks; control bits (run, mode, margin, thresholds): 2 flip-flop synchronisers (quasi static);
 // re-arm: toggle; status bits (activity, clip count): 2 flip-flop synchronisers.
 // Card emulation (type A tag): emu_core drives `load_mod` (load modulation switch). Registers 16..31, see below. Not yet included: field clock input, timestamps for type A, type B tag phase tracking.
-// Registers (SPI): 0 ctrl {bit3 re-arm (self clearing, restarts the detectors), bit2 flush (self clearing), bit1 run, bit0 mode: 0 = A, 1 = B}   1 margin (default 4)
+// Registers (SPI): 0 ctrl {bit4 dual (type A and B words in one stream, see stream_mux.v), bit3 re-arm (self clearing, restarts the detectors), bit2 flush (self clearing), bit1 run, bit0 mode: 0 = A, 1 = B (ignored in dual mode)}   1 margin (default 4)
 //   2 FIFO level [7:0]   3 {overflow, 6'b0, level[8]}   4 id = 0xA5   5 drop_on (x4 -> 10 bit, default 32)
 //   6 drop_off (x4, default 16)   7 irq level (fixed 32 words, reads 32)   8 gateware version
-//   9 {seq, activity}   10 clip count (0..15) of the last 8192-sample interval (inputs for the gain control in the RP2040)
+//   9 {dual queue overflow, seq, activity}   10 clip count (0..15) of the last 8192-sample interval (inputs for the gain control in the RP2040)
 //   11 protocol detection {4'b0, valid, last, seen B, seen A} (last: 1 = latest evidence was type B)   12 type A evidence count (saturates at 255)   13 type B evidence count (saturates at 255)
 //      (detection only, see rtl/proto_detect.v; the counters are cleared by a re-arm)
 //   16 emulation control {bit2 monitor (forward layer 3 frames too), bit1 7 byte UID, bit0 enable; with enable the sniffer packer is off, the FIFO carries emulation words}
@@ -29,7 +29,7 @@ module top_sniffer (
     output wire       irq,
     output wire       load_mod     // card emulation: load modulation switch (high = load on)
 );
-    localparam VERSION = 8'h05;
+    localparam VERSION = 8'h06;
     assign adc_clk = clk;
 
     // ---------------------------------------------------------------- clocks and resets
@@ -56,6 +56,7 @@ module top_sniffer (
     wire        rg_wr; wire [5:0] rg_wa, rg_ra; wire [7:0] rg_wd;
     reg  [7:0]  rg_rd;
     wire        mon_act, mon_seq; wire [3:0] mon_clip;       // slow domain status
+    wire        mx_ovf; reg [1:0] mxo_f;                     // dual mode: stream_mux queue overflow (sticky), synchronised
     wire [7:0]  pd_ag, pd_bg; wire pd_sa, pd_sb, pd_lb;      // protocol detector (slow domain): Gray counters and flags
     wire [7:0]  em_status;
     reg [1:0]   act_f, seq_f; reg [3:0] clip_f1, clip_f2;     // synchronised copies
@@ -65,12 +66,12 @@ module top_sniffer (
               g2b[2] = g[7]^g[6]^g[5]^g[4]^g[3]^g[2]; g2b[1] = g[7]^g[6]^g[5]^g[4]^g[3]^g[2]^g[1]; g2b[0] = ^g; end
     endfunction
     always @(posedge clk_f) begin
-        act_f <= {act_f[0], mon_act}; seq_f <= {seq_f[0], mon_seq}; clip_f1 <= mon_clip; clip_f2 <= clip_f1;
+        mxo_f <= {mxo_f[0], mx_ovf}; act_f <= {act_f[0], mon_act}; seq_f <= {seq_f[0], mon_seq}; clip_f1 <= mon_clip; clip_f2 <= clip_f1;
         em_st_f1 <= em_status; em_st_f2 <= em_st_f1;
         pag1 <= pd_ag; pag2 <= pag1; pbg1 <= pd_bg; pbg2 <= pbg1; pfl1 <= {pd_lb, pd_sb, pd_sa}; pfl2 <= pfl1;
     end
     always @(*) case (rg_ra)
-        6'd0: rg_rd = {6'b0, r_ctrl[1:0]};
+        6'd0: rg_rd = {3'b0, r_ctrl[4], 2'b0, r_ctrl[1:0]};
         6'd1: rg_rd = r_margin;
         6'd2: rg_rd = level[7:0];
         6'd3: rg_rd = {f_ovf, 5'b0, level[9:8]};
@@ -79,7 +80,7 @@ module top_sniffer (
         6'd6: rg_rd = r_off;
         6'd7: rg_rd = 8'd32;                                 // IRQ level, fixed (reads 32)
         6'd8: rg_rd = VERSION;
-        6'd9: rg_rd = {6'b0, seq_f[1], act_f[1]};
+        6'd9: rg_rd = {5'b0, mxo_f[1], seq_f[1], act_f[1]};
         6'd10: rg_rd = {4'b0, clip_f2};
         6'd11: rg_rd = {4'b0, |pfl2[1:0], pfl2[2], pfl2[1], pfl2[0]};
         6'd12: rg_rd = g2b(pag2);
@@ -145,14 +146,15 @@ module top_sniffer (
     assign irq = |level[9:5];                                // FIFO holds at least 32 words
 
     // ---------------------------------------------------------------- slow domain: synchronised controls and the detectors
-    reg [1:0] run_s = 2'b00, mode_s = 2'b00; reg [2:0] rearm_s = 3'b000;
+    reg [1:0] run_s = 2'b00, mode_s = 2'b00, dual_s = 2'b00; reg [2:0] rearm_s = 3'b000;
     reg [7:0] mg2, on2, off2;                                // quasi-static values: one register stage in the slow domain (they are written long before they are used)
     always @(posedge clk) begin
-        run_s <= {run_s[0], run_f}; mode_s <= {mode_s[0], r_ctrl[0]}; rearm_s <= {rearm_s[1:0], rearm_t};
+        run_s <= {run_s[0], run_f}; mode_s <= {mode_s[0], r_ctrl[0]}; dual_s <= {dual_s[0], r_ctrl[4]}; rearm_s <= {rearm_s[1:0], rearm_t};
         mg2 <= r_margin; on2 <= r_on; off2 <= r_off;
     end
     wire rearm_p = rearm_s[2] ^ rearm_s[1];
     wire mode  = mode_s[1];
+    wire dual  = dual_s[1];
     wire rst_d = rst_p | ~run_s[1] | rearm_p;                // re-arm restarts the detectors (new idle calibration) without clearing the FIFO
 
     wire [14:0] amp; wire amp_v; wire signed [14:0] wi, wq;
@@ -180,10 +182,19 @@ module top_sniffer (
     agc_mon u_mon (.clk(clk), .rst(rst_d), .sample(s), .otr(adc_otr), .act_ev((wp_v & wp) | (tick_v & tick) | ev_v),
                    .activity(mon_act), .clip_q(mon_clip), .seq(mon_seq));
 
-    wire pk_wr_en; wire [15:0] pk_wr_data;
-    event_pack u_pk (.clk(clk), .rst(rst_d), .mode(mode), .win_valid(wp_v), .win_pause(wp), .tick_valid(tick_v), .tick(tick),
-                     .ev_valid(ev_v), .ev_dir(ev_d), .ev_time(ev_t),
-                     .sof_ev(t_sof), .sof_win(t_sofw), .bit_ev(t_bit), .bit_val(t_bitv), .end_ev(t_end), .end_nb(t_endnb), .end_acc(t_endacc), .wr_en(pk_wr_en), .wr_data(pk_wr_data));
+    // two packers run side by side (each keeps its own word format, constant `mode` removes the logic of the other one); single mode sends the words of one of them,
+    // dual mode merges both through stream_mux, which puts a marker word (16'hF000 = type A, 16'hF001 = type B) in front of every change of the stream
+    wire pka_en, pkb_en; wire [15:0] pka_d, pkb_d;
+    event_pack u_pka (.clk(clk), .rst(rst_d), .mode(1'b0), .win_valid(wp_v), .win_pause(wp), .tick_valid(tick_v), .tick(tick),
+                      .ev_valid(ev_v), .ev_dir(ev_d), .ev_time(ev_t),
+                      .sof_ev(t_sof), .sof_win(t_sofw), .bit_ev(t_bit), .bit_val(t_bitv), .end_ev(t_end), .end_nb(t_endnb), .end_acc(t_endacc), .wr_en(pka_en), .wr_data(pka_d));
+    event_pack u_pkb (.clk(clk), .rst(rst_d), .mode(1'b1), .win_valid(wp_v), .win_pause(wp), .tick_valid(tick_v), .tick(tick),
+                      .ev_valid(ev_v), .ev_dir(ev_d), .ev_time(ev_t),
+                      .sof_ev(t_sof), .sof_win(t_sofw), .bit_ev(t_bit), .bit_val(t_bitv), .end_ev(t_end), .end_nb(t_endnb), .end_acc(t_endacc), .wr_en(pkb_en), .wr_data(pkb_d));
+    wire mx_en; wire [15:0] mx_d;
+    stream_mux u_mx (.clk(clk), .rst(rst_d | ~dual), .a_en(pka_en), .a_data(pka_d), .b_en(pkb_en), .b_data(pkb_d), .wr_en(mx_en), .wr_data(mx_d), .ovf(mx_ovf));
+    wire        pk_wr_en   = dual ? mx_en : (mode ? pkb_en : pka_en);
+    wire [15:0] pk_wr_data = dual ? mx_d  : (mode ? pkb_d  : pka_d);
 
     // ---------------------------------------------------------------- card emulation (type A tag)
     reg [1:0] em_en_s = 2'b00, em_mon_s = 2'b00, em_u7_s = 2'b00; reg [2:0] txw_s = 3'b000, txc_s = 3'b000, cmd_s = 3'b000;

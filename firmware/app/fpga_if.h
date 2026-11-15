@@ -43,6 +43,7 @@ enum {
 #define CTRL_RUN    0x02
 #define CTRL_FLUSH  0x04
 #define CTRL_REARM  0x08
+#define CTRL_DUAL   0x10   /* type A and B words in one stream, separated by marker words 0xF000 / 0xF001 */
 
 void     fpga_init(void);
 void     fpga_reg_write(uint8_t addr, uint8_t value);

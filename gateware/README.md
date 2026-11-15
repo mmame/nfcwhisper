@@ -170,3 +170,21 @@ Supra: see the numbers in the README section on the type B demodulator (about 1.
 * Supra: 3148 of 10960 LUTs (28 %, +144), 1604 registers, Fmax 37 to 42 MHz at the 13.57 MHz constraint (81 MHz domain 91 to 98 MHz). New bitstreams in `bitstream/` (still uncompressed, 335064 bytes).
 * Limits: the thresholds (pause widths, 1100 to 1600 samples) are first guesses from the standard's timing and need real signals; strong-field AC-coupling effects, noise bursts, ISO 15693 and FeliCa are not handled (a frame check by CRC/parity in the RP2040 should confirm the detection).
   Not done yet: a protocol tag in the FIFO words (needed to send A and B at the same time) and the automatic choice of the tag demodulator.
+
+
+## Protocol tag: dual mode (2026-11-15, gateware version 6)
+
+* Control register bit 4 (`dual`, firmware `CTRL_DUAL`, console command `d`): the type A and the type B packer run side by side and `rtl/stream_mux.v` merges their words into one FIFO stream. Both word formats stay as they are;
+  a **marker word precedes every change of the stream**: `0xF000` = the following words are type A words, `0xF001` = type B words. The top nibble `0xF` occurs neither in the A format (top two bits 00/01) nor in the B format
+  (top three bits 000, 010, 011, 100, 101, 110) nor in the card emulation words (`0xE...`). The first word after a flush is always preceded by a marker; the receiver drops words before the first marker (`firmware/proto`: `dual_feed_word`).
+  Without bit 4 the FIFO carries exactly the words of the single modes (register 0 bit 0 selects A or B), which are unchanged bit for bit.
+* Each stream has an 8 word queue in the mux (the B packer writes up to 5 words on consecutive clocks, the A packer up to 2; the waiting stream must be buffered while the other one is sent). A sticky overflow flag is register 9 bit 2 (never set in the tests).
+* What the tag does not do: it does not decide which stream is "right". In dual mode the A packer also produces words while a type B tag answers (the BPSK subcarrier looks like activity to the type A tag detector: 177 A words
+  next to 16 B edges and 13 B tag words in the type B test), and the B detector reports edges for type A pauses. The RP2040 should use the evidence counters (registers 11 to 13) to ignore the stream that has no valid frames.
+* Known limitation found while designing this: `reader_b_edge` takes its working threshold from the **first** edge it sees (half of its amplitude). If a type A pause (100 % ASK, a very large step) is the first edge, the threshold is set far too high and
+  the 10 % steps of a later type B frame are missed until the next re-arm. In dual mode the first reader frame decides. Planned fix: do not let obviously huge steps set the threshold; not done, needs signal levels from the bench.
+* Tests: `sim/tb_stream_mux.v` (random bursts of both streams, 80000 words, order and content checked via the markers: 0 errors, no overflow); `sim/tb_top_dual.v` through the top level and SPI with the signals of the single mode tests
+  (`-DDUAL_A -DNSAMP=15536 -DNEXP=46`: the type A stream is identical to the single mode result, 46 words, plus 16 type B words and 19 markers; `-DDUAL_B -DNSAMP=21761 -DNE=16 -DNT=13`: the type B stream is identical, 16 edges, 13 tag words, 6 syncs, plus 177 type A words and 66 markers).
+  Single mode A and B (`tb_top_sniffer*.v`) and the card emulation tests are unchanged and pass. Host test `firmware/test/test_proto.c`: both single mode vectors and a dual stream built from them in chunks of 3 and 5 words with markers (7/7 type A and 4/4 type B frames).
+* Supra: 3251 of 10960 LUTs (29 %), 1666 registers, Fmax 42 to 43 MHz at 13.57 MHz (81 MHz domain 106 to 108 MHz); new bitstreams in `bitstream/`.
+* Not done: automatic choice of the tag demodulator from the type of the last reader frame, a cut-off for the stream without valid frames, a fix of the B threshold lock-in (above), a test with a mixed A+B signal (needs a generator that keeps the idle baselines of both detectors consistent).
