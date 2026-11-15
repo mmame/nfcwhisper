@@ -6,6 +6,7 @@ module tb_top_sniffer;
     reg [9:0] adc_d;
     reg cs_n = 1, sck = 0, mosi = 0;
     wire miso, irq, adc_clk;
+    reg [7:0] pd_f, pd_a, pd_b;
     integer n, i, errors, nw;
     reg [15:0] rx, got;
     top_sniffer dut (.clk(clk), .adc_d(adc_d), .adc_otr(1'b0), .adc_clk(adc_clk), .spi_cs_n(cs_n), .spi_sck(sck),
@@ -44,6 +45,12 @@ module tb_top_sniffer;
         $display("id register = %h (expect a5)", got[7:0]);
         cs_n = 0; repeat (6) @(posedge clk); xfer(16'h4200, rx); xfer(16'h0000, got); repeat (6) @(posedge clk); cs_n = 1; repeat (6) @(posedge clk);
         nw = got[7:0];
+        // protocol detection registers (11 flags, 12 type A count, 13 type B count): read before the FIFO is drained
+        cs_n = 0; repeat (6) @(posedge clk); xfer(16'h4B00, rx); xfer(16'h0000, got); repeat (6) @(posedge clk); cs_n = 1; repeat (6) @(posedge clk); pd_f = got[7:0];
+        cs_n = 0; repeat (6) @(posedge clk); xfer(16'h4C00, rx); xfer(16'h0000, got); repeat (6) @(posedge clk); cs_n = 1; repeat (6) @(posedge clk); pd_a = got[7:0];
+        cs_n = 0; repeat (6) @(posedge clk); xfer(16'h4D00, rx); xfer(16'h0000, got); repeat (6) @(posedge clk); cs_n = 1; repeat (6) @(posedge clk); pd_b = got[7:0];
+        $display("protocol detection: flags %b, type A evidence %0d, type B evidence %0d (expected: %s)", pd_f[3:0], pd_a, pd_b, "type A");
+        if (1 ? !(pd_a > 0 && pd_b == 0 && pd_f[3:0] == 4'b1001) : !(pd_b > 0 && pd_a == 0 && pd_f[3:0] == 4'b1110)) begin errors = errors + 1; $display("protocol detection FAILED"); end
         $display("FIFO level (low byte) = %0d, expected words %0d, irq=%b", nw, `NEXP, irq);
         // FIFO stream
         cs_n = 0; repeat (6) @(posedge clk); xfer(16'h0000, rx);

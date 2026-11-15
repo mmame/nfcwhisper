@@ -155,3 +155,18 @@ Supra: see the numbers in the README section on the type B demodulator (about 1.
 ## Card emulation (type A tag), version 4
 
 `rtl/emu_rx.v` (Miller decoder), `rtl/emu_tx.v` (Manchester/OOK encoder, load modulation gate), `rtl/emu_core.v` (ISO 14443-3 state machine, answer buffer, FIFO forwarding), new registers 16..31 in `top_sniffer.v`, new output `load_mod` on pin 126, SPI register writes may now follow each other in one chip select. Tests `sim/tb_emu_core.v` and `sim/tb_top_emu.v` (0 errors), details in `docs/card-emulation.md`. The `NEXP` of the old top test is now 46 (the README text above says 119, from an earlier model version).
+
+
+## Protocol detection, detection only (2026-11-15, gateware version 5)
+
+* `rtl/proto_detect.v` observes the two reader detectors that run in parallel anyway (`reader_a_det`, `reader_b_edge`) and counts evidence for the protocol on the air:
+  type A = a short pause (`car` low for 8 to 96 samples, about 0.6 to 7 us), type B = the long low level of the reader's start/end of frame (10 to 11 etu, counted when `car` is low for 1100 to 1600 samples
+  or when two consecutive `reader_b_edge` events, falling then rising, are 1100 to 1600 samples apart). Counters saturate at 255, are kept in Gray code (one bit changes per count, so the 81 MHz domain reads them through a plain two flip-flop synchroniser) and are cleared by the re-arm bit.
+  It does not change what the packer sends: the mode bit (register 0) still selects the stream.
+* Registers: 11 `{4'b0, valid, last, seen B, seen A}` (last: 1 = the latest evidence was type B), 12 type A count, 13 type B count. The RP2040 decides (`firmware/app/fpga_if.h`: `REG_PD_FLAGS`, `REG_PD_A`, `REG_PD_B`; the `?` command prints them).
+* Tests: `sim/tb_proto_detect.v` (`-DNCYC=26436`) is cycle-exact against `model/proto_detect_model.py` (pause widths at the limits, edge pairs, time counter wrap-around, same-cycle coincidence, saturation, reset): 0 errors. Through the top level
+  (`sim/tb_top_sniffer.v` with `-DNSAMP=15536 -DNEXP=46`): type A frame -> flags 1001, A evidence 6, B evidence 0; (`sim/tb_top_sniffer_b.v` with `-DNSAMP=21761 -DNE=16 -DNT=13`): type B frame -> flags 1110, A evidence 0, B evidence 3. Mode A, mode B and the card emulation tests are unchanged and pass.
+  Simulation: `iverilog -g2012 ... ../rtl/*.v pll1_model.v tb_top_sniffer.v` (oss-cad-suite, `PATH` needs its `bin` and `lib` folders).
+* Supra: 3148 of 10960 LUTs (28 %, +144), 1604 registers, Fmax 37 to 42 MHz at the 13.57 MHz constraint (81 MHz domain 91 to 98 MHz). New bitstreams in `bitstream/` (still uncompressed, 335064 bytes).
+* Limits: the thresholds (pause widths, 1100 to 1600 samples) are first guesses from the standard's timing and need real signals; strong-field AC-coupling effects, noise bursts, ISO 15693 and FeliCa are not handled (a frame check by CRC/parity in the RP2040 should confirm the detection).
+  Not done yet: a protocol tag in the FIFO words (needed to send A and B at the same time) and the automatic choice of the tag demodulator.

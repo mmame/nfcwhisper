@@ -8,6 +8,8 @@
 //   2 FIFO level [7:0]   3 {overflow, 6'b0, level[8]}   4 id = 0xA5   5 drop_on (x4 -> 10 bit, default 32)
 //   6 drop_off (x4, default 16)   7 irq level (fixed 32 words, reads 32)   8 gateware version
 //   9 {seq, activity}   10 clip count (0..15) of the last 8192-sample interval (inputs for the gain control in the RP2040)
+//   11 protocol detection {4'b0, valid, last, seen B, seen A} (last: 1 = latest evidence was type B)   12 type A evidence count (saturates at 255)   13 type B evidence count (saturates at 255)
+//      (detection only, see rtl/proto_detect.v; the counters are cleared by a re-arm)
 //   16 emulation control {bit2 monitor (forward layer 3 frames too), bit1 7 byte UID, bit0 enable; with enable the sniffer packer is off, the FIFO carries emulation words}
 //   17 ATQA low   18 ATQA high   19 SAK   20..26 UID bytes 0..6   27 frame delay adjust (signed, clocks, default 0)
 //   28 (write) push one byte into the answer buffer   29 (write) {bit2 clear buffer / cancel, bit1 append CRC_A, bit0 go}
@@ -27,7 +29,7 @@ module top_sniffer (
     output wire       irq,
     output wire       load_mod     // card emulation: load modulation switch (high = load on)
 );
-    localparam VERSION = 8'h04;
+    localparam VERSION = 8'h05;
     assign adc_clk = clk;
 
     // ---------------------------------------------------------------- clocks and resets
@@ -54,11 +56,18 @@ module top_sniffer (
     wire        rg_wr; wire [5:0] rg_wa, rg_ra; wire [7:0] rg_wd;
     reg  [7:0]  rg_rd;
     wire        mon_act, mon_seq; wire [3:0] mon_clip;       // slow domain status
+    wire [7:0]  pd_ag, pd_bg; wire pd_sa, pd_sb, pd_lb;      // protocol detector (slow domain): Gray counters and flags
     wire [7:0]  em_status;
     reg [1:0]   act_f, seq_f; reg [3:0] clip_f1, clip_f2;     // synchronised copies
+    reg [7:0]   pag1, pag2, pbg1, pbg2; reg [2:0] pfl1, pfl2;   // protocol detector: Gray counters and {last, seen B, seen A} (two flip-flop synchronisers; one bit changes per count)
+    function [7:0] g2b(input [7:0] g);                       // Gray code to binary
+        begin g2b[7] = g[7]; g2b[6] = g[7]^g[6]; g2b[5] = g[7]^g[6]^g[5]; g2b[4] = g[7]^g[6]^g[5]^g[4]; g2b[3] = g[7]^g[6]^g[5]^g[4]^g[3];
+              g2b[2] = g[7]^g[6]^g[5]^g[4]^g[3]^g[2]; g2b[1] = g[7]^g[6]^g[5]^g[4]^g[3]^g[2]^g[1]; g2b[0] = ^g; end
+    endfunction
     always @(posedge clk_f) begin
         act_f <= {act_f[0], mon_act}; seq_f <= {seq_f[0], mon_seq}; clip_f1 <= mon_clip; clip_f2 <= clip_f1;
         em_st_f1 <= em_status; em_st_f2 <= em_st_f1;
+        pag1 <= pd_ag; pag2 <= pag1; pbg1 <= pd_bg; pbg2 <= pbg1; pfl1 <= {pd_lb, pd_sb, pd_sa}; pfl2 <= pfl1;
     end
     always @(*) case (rg_ra)
         6'd0: rg_rd = {6'b0, r_ctrl[1:0]};
@@ -72,6 +81,9 @@ module top_sniffer (
         6'd8: rg_rd = VERSION;
         6'd9: rg_rd = {6'b0, seq_f[1], act_f[1]};
         6'd10: rg_rd = {4'b0, clip_f2};
+        6'd11: rg_rd = {4'b0, |pfl2[1:0], pfl2[2], pfl2[1], pfl2[0]};
+        6'd12: rg_rd = g2b(pag2);
+        6'd13: rg_rd = g2b(pbg2);
         6'd16: rg_rd = {5'b0, r_em};
         6'd17: rg_rd = r_atqa0;
         6'd18: rg_rd = r_atqa1;
@@ -161,6 +173,9 @@ module top_sniffer (
     wire t_sof, t_bit, t_bitv, t_end; wire [8:0] t_sofw; wire [3:0] t_endnb; wire [7:0] t_endacc;
     tag_b_demod u_tb (.clk(clk), .rst(rst_d), .win_valid(amp_v), .wi(wi), .wq(wq), .tick_valid(tick_v), .tick(tick), .hold(hold_cnt != 7'd0),
                       .sof_ev(t_sof), .sof_win(t_sofw), .bit_ev(t_bit), .bit_val(t_bitv), .end_ev(t_end), .end_nb(t_endnb), .end_acc(t_endacc));
+
+    proto_detect u_pd (.clk(clk), .rst(rst_d), .cal(cal_r & cal_b), .car(car), .ev_v(ev_v), .ev_d(ev_d), .ev_t(ev_t),
+                       .a_gray(pd_ag), .b_gray(pd_bg), .seen_a(pd_sa), .seen_b(pd_sb), .last_b(pd_lb));
 
     agc_mon u_mon (.clk(clk), .rst(rst_d), .sample(s), .otr(adc_otr), .act_ev((wp_v & wp) | (tick_v & tick) | ev_v),
                    .activity(mon_act), .clip_q(mon_clip), .seq(mon_seq));

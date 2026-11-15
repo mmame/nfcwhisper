@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* register map of gateware version 4 (gateware/rtl/top_sniffer.v) */
+/* register map of gateware version 5 (gateware/rtl/top_sniffer.v) */
 enum {
     REG_CTRL      = 0,   /* bit0 mode (0 = A, 1 = B), bit1 run, bit2 flush FIFO (pulse), bit3 re-arm detectors (pulse) */
     REG_MARGIN    = 1,   /* type A tag detector margin (default 4) */
@@ -21,6 +21,10 @@ enum {
     REG_VERSION   = 8,   /* 3 */
     REG_MON       = 9,   /* bit0 activity (modulation seen in the last 0.6..1.2 ms), bit1 sequence toggle */
     REG_CLIP      = 10,  /* ADC samples at the rails in the last interval of 8192 samples, 0..15 */
+    /* protocol detection (detection only, gateware/rtl/proto_detect.v); the counters are cleared by a re-arm */
+    REG_PD_FLAGS  = 11,  /* bit0 type A seen, bit1 type B seen, bit2 latest evidence was type B, bit3 any evidence */
+    REG_PD_A      = 12,  /* type A evidence count: short reader pauses (saturates at 255) */
+    REG_PD_B      = 13,  /* type B evidence count: reader start/end of frame, long low level of 10..11 etu (saturates at 255) */
     /* card emulation (type A tag), gateware/rtl/emu_core.v */
     REG_EM_CTRL   = 16,  /* bit0 enable, bit1 7 byte UID, bit2 monitor (also forward the frames handled in hardware) */
     REG_EM_ATQA0  = 17, REG_EM_ATQA1 = 18, REG_EM_SAK = 19,
