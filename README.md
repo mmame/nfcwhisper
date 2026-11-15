@@ -90,8 +90,9 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
   crossing. With 47 pF the tank would be at 13.56 MHz without parasitics; with typical 10 to 15 pF of parasitics a smaller
   C43 (33 to 39 pF) may be needed. Tune with C44 / R22 and the U.FL port.
 * **A passive coil near a reader loads and detunes the field.** Footprints for a damping resistor (R22, DNP) exist.
-* **DRC markers that are intentional:** the coil copper has no net of its own. It touches the GND via at its inner end and
-  the ANT_P pad of AE1, which EasyEDA reports as 4 clearance errors.
+* **The coil is one component** (`ANT_PCB_COIL_4T`, designator AE1, in the project library: spiral copper inside the footprint, pad 1 = ANT_P at the outer
+  start, pad 2 = GND at the inner end; both pads are tented, not in the BOM). The copper of a footprint has no net, so EasyEDA reports clearance errors where it meets
+  the pads; they are intentional and covered by a constraint region with its own rule around the two pads.
 * **USB-C orientation** is an assumption (mouth direction guessed from the pad layout) and must be checked.
 * The AG10KL144 is an SRAM FPGA without configuration flash: the RP2040 shifts the bitstream (about 80 kB) in at every power-up (passive serial, sketch in `firmware/app/fpga_config.c`); the MSEL pins are
   strapped to 000 by resistors and the correct mode setting has to be checked (it is not in the AGM data sheet). A JTAG header (J2) is there for development. JLCPCB assembly of this part is unclear.

@@ -69,8 +69,8 @@ The built geometry (feed pair on the right edge, `tools/coil/gen_coil.py`) gives
 Resonance: f = 1/(2 pi sqrt(L C)); 2.9 uH needs about 47.5 pF total including parasitics.
 
 Geometry: start at the middle of the right outer edge, wind inward 4 turns, end on the same side 3.6 mm from the start.
-The inner end goes through a 0.3/0.6 mm via to the bottom layer and back under three windings to AE2 (GND); the start
-goes to AE1 (ANT_P) 3 mm away. Corner radius 4.0 mm outside, decreasing to 1.0 mm inside.
+The inner end is pad 2 of the coil component AE1 (GND, 0.7/0.4 mm, tented) and a bottom-layer track leads back under three windings to the GND plane; the start
+is pad 1 (ANT_P) with a feed track to the circuit. Corner radius 4.0 mm outside, decreasing to 1.0 mm inside.
 The coil zone (x < 85.6 mm) must carry no copper pours or parts on any layer.
 
 ## Deviations from the reference RP2040 design
