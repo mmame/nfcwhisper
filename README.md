@@ -16,7 +16,7 @@ never ran on hardware; the RP2040 firmware is written and partly unit-tested on 
 
 | Area | State |
 |---|---|
-| Schematic | done, 6 pages: power/USB, RP2040, FPGA (AGM AG10KL144, passive serial configuration by the RP2040), ADC and analog stage (MS9280, COS2353SR, 74HC4052 gain select, RSSI tap, analog supply `+3V3A` with a pi filter), RF front end (PCB coil as component `ANT_PCB_COIL_4T`, tuning C43 15 pF + C44 3.3 pF, envelope detector, field clock comparator), load modulator for card emulation (type A, C62 + R49 + Q1/Q2) |
+| Schematic | done, 6 pages: power/USB, RP2040, FPGA (AGM AG10KL144, passive serial configuration by the RP2040), ADC and analog stage (MS9280, COS2353SR, 74HC4052 gain select, RSSI tap, analog supply `+3V3A` with a pi filter), RF front end (PCB coil as component `ANT_PCB_COIL_4T`, tuning C43 6.8 pF (C44 not fitted) + switched capacitor C76, envelope detector, field clock comparator), load modulator for card emulation (type A, C62 + R49 + Q1/Q2) |
 | PCB outline | 171.2 x 54 mm (ID-1 height, ~2x length), corner radius 3.18 mm |
 | Stack-up | 4 copper layers (dielectric values **not** reviewed): L1 signals + GND pour, L2 `+3V3` plane with an L-shaped `+3V3A` island, L3 GND, L4 signals + GND pour |
 | PCB coil | 4-turn rectangular spiral, ID-1 card size, one footprint (`ANT_PCB_COIL_4T`, 0.7 mm tented pads); no copper pours under it |
@@ -83,7 +83,7 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
   (10 % ASK, BPSK subcarrier) with this ADC and coil. Expect to tune.
 * **Coil.** The estimate (~2.9 uH, 0.98 ohm DC) comes from a simple Neumann-integral model without parasitics or the feed
   crossing. With 47 pF the tank would be at 13.56 MHz without parasitics; with typical 10 to 15 pF of parasitics a smaller
-  C43 (33 to 39 pF) may be needed. The schematic now uses C43 15 pF + C44 3.3 pF (about 37 to 41 pF with parasitics, i.e. about 15 MHz unloaded, see `docs/card-emulation.md`, antenna tuning budget); measure the coil before assembly. Tune with C43/C44 and R22 (DNP). The U.FL port was removed.
+  C43 (33 to 39 pF) may be needed. The schematic now uses C43 6.8 pF with C44 not fitted and a switched capacitor C76 (about 30 pF in total, about 17 MHz for sniffing, about 16 MHz with the capacitor switched in for the card emulation, see `docs/card-emulation.md`, antenna tuning budget); measure the coil before assembly. Tune with C43/C44 and R22 (DNP). The U.FL port was removed.
 * **A passive coil near a reader loads and detunes the field.** Footprints for a damping resistor (R22, DNP) exist.
 * **The coil is one component** (`ANT_PCB_COIL_4T`, designator AE1, in the project library: spiral copper inside the footprint, pad 1 = ANT_P at the outer
   start, pad 2 = GND at the inner end; both pads are tented, not in the BOM). The copper of a footprint has no net, so EasyEDA reports clearance errors where it meets

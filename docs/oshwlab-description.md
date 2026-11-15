@@ -50,7 +50,7 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 | ADC | MS9280, 10 bit, 13.56 MS/s used (35 MS/s max) |
 | FPGA | AGM AG10KL144, 3412 of 10960 LUTs used (31 %), 1717 registers |
 | MCU | RP2040 with W25Q16 QSPI flash |
-| Antenna | 4-turn PCB spiral, about 2.9 uH (model estimate), tuned with C43 15 pF + C44 3.3 pF |
+| Antenna | 4-turn PCB spiral, about 2.9 uH (model estimate), tuned with C43 6.8 pF (C44 not fitted) and a switched capacitor C76 |
 | Power | USB-C, 5 V; AMS1117 for 3.3 V, 1.2 V (FPGA core) and 2.5 V (PLL) |
 | Estimated current | about 120 to 320 mA from USB (estimate, to be measured) |
 
@@ -66,7 +66,7 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 
 ### Known risks and open points
 
-* **Antenna tuning:** the coil resonance (about 15 MHz unloaded in the model) is an estimate. Measure the coil and adjust C43/C44.
+* **Antenna tuning:** the coil resonance (about 17 MHz for sniffing and about 16 MHz with the switched capacitor in, in the model) is an estimate. Measure the coil and adjust C43/C44.
 * **FPGA configuration mode:** the MSEL pins are strapped to 000 (passive serial). This follows the Cyclone III convention and is not confirmed by an AGM table.
 * **JLCPCB assembly of the AG10KL144** is unclear (out of stock or not assemblable). Check at the order.
 * **No debug header:** neither JTAG nor SWD is on the board. USB is the only link.

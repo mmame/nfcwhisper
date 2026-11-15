@@ -126,7 +126,7 @@ The USB-C connector is fixed at the right edge centre (rotation 90, its orientat
 
 1. Route (4 layers), GND/3V3 planes only in the electronics zone, keep the coil zone free on all layers.
 2. Check the USB-C orientation and the footprints (U.FL, RP2040, FPGA exposed pads), 3D check.
-3. Fix C43/C44 after measuring the coil (the fixed caps sum to about 18 pF with the parasitics of the load modulator and detector, see the tuning budget in `docs/card-emulation.md`), consider DNP options.
+3. Fix C43/C44 after measuring the coil (decided for now: C43 6.8 pF, C44 not fitted, plus the switched capacitor C76; see the tuning budget in `docs/card-emulation.md`).
 4. Input capacitors: U10 (VBUS) and U2 (+3V3) got a 10 uF cap each (C56, C57) next to the AMS1117 input; the PCB parts still have to be placed.
 4. Gateware: ADC sampling, thresholds/edge detection for ISO 14443A (106 kbit/s Miller / Manchester + 847.5 kHz subcarrier)
    and B (BPSK subcarrier), SPI read-out; RP2040: programming/debug link and SPI master for the AGRV2KL48, USB device protocol.

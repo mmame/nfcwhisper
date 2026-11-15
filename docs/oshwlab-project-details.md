@@ -37,7 +37,7 @@ NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and
 | ADC | MS9280, 10 bit, 13.56 MS/s used (35 MS/s maximum) |
 | FPGA | AGM AG10KL144, 3412 of 10960 LUTs, 1717 registers |
 | MCU | RP2040 with W25Q16 QSPI flash |
-| Antenna | 4-turn PCB spiral, about 2.9 uH (model estimate), C43 15 pF + C44 3.3 pF |
+| Antenna | 4-turn PCB spiral, about 2.9 uH (model estimate), C43 6.8 pF (C44 not fitted), switched capacitor C76 |
 | Power | USB-C 5 V; AMS1117 regulators for 3.3 V, 1.2 V (FPGA core) and 2.5 V (PLL) |
 | Estimated USB current | about 120 to 320 mA (estimate, to be measured) |
 
@@ -54,7 +54,7 @@ NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and
 
 ### Known risks and open points
 
-- **Antenna tuning:** the coil resonance (about 15 MHz unloaded in the model) is an estimate. Measure the coil and adjust C43 and C44.
+- **Antenna tuning:** the coil resonance (about 17 MHz for sniffing and about 16 MHz with the switched capacitor in, in the model) is an estimate. Measure the coil and adjust C43 and C44.
 - **FPGA configuration mode:** MSEL is strapped to 000 (passive serial). This follows the Cyclone III convention and is not confirmed by an AGM table.
 - **JLCPCB assembly of the AG10KL144** is unclear (stock and assembly). Check at the order.
 - **No debug header:** neither JTAG nor SWD is on the board. USB is the only link.
