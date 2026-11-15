@@ -75,7 +75,7 @@ Synthesis and place and route (AGM Supra, AG10KL144, `gateware/supra/run_supra.s
 
 | File | Use |
 |---|---|
-| `top_sniffer_slave.rbf` (106793 bytes) | passive serial configuration by the RP2040 at power-up (`firmware/app/fpga_config.c`, linked in by `rbf2c.py`); bit-reversed copy of the `.bin`, checked |
+| `top_sniffer_slave.rbf` (335064 bytes, uncompressed, fixed size) | passive serial configuration by the RP2040 at power-up (`firmware/app/fpga_config.c`, linked in by `rbf2c.py`); bit-reversed copy of the `.bin`, checked |
 | `top_sniffer_sram.prg` | Supra programmer script (`bitgen sram`) to load the bitstream directly into the FPGA SRAM over JTAG for bench tests (volatile, gone at power-off); not tried on hardware |
 | `top_sniffer.bin` | raw bitstream (input of the downloader and of the conversions above) |
 

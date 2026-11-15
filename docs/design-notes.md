@@ -38,7 +38,7 @@ RP2040 core (`+1V1`) comes from its own regulator. History: GW1NZ-LV1 (1.2 V cor
 | VDDD_PLL0/1 (1.2 V), VDDA_PLL0/1 (2.5 V) | 37, 109; 35, 107 | - |
 | VDDIO1..8 (3.3 V), GND, GNDA_PLL0/1 | 17, 26, 40, 47, 56, 62, 81, 93, 117, 122, 130, 139; many; 36, 108 | - |
 
-Notes: the bitstream (about 107 kB, `top_sniffer_slave.rbf` of the Supra flow) is loaded by the RP2040 at every power-up (no configuration flash), pull-ups 10 k on nCONFIG, nSTATUS and CONF_DONE.
+Notes: the bitstream (335064 bytes, uncompressed, `top_sniffer_slave.rbf` of the Supra flow; the AG10K does not accept compressed bitstreams in PS mode, see `gateware/bitstream/README.md`; about 270 ms at 10 MHz) is loaded by the RP2040 at every power-up (no configuration flash), pull-ups 10 k on nCONFIG, nSTATUS and CONF_DONE.
 The pin names come from the LCSC symbol (they are those of the Altera EP3C5E144, which the AGM part is said to replace); the MSEL setting for passive serial is not in the AGM data sheet.
 Unused pins (ASDO 6, nCSO 8, nCEO 101, INITDONE 98, DEVOE/DEVCLRn 86/87 and all other I/O) are left open. Supra pin numbers = package pin numbers (`gateware/supra/top_sniffer.ve`).
 

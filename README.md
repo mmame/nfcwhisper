@@ -93,7 +93,7 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
   start, pad 2 = GND at the inner end; both pads are tented, not in the BOM). The copper of a footprint has no net, so EasyEDA reports clearance errors where it meets
   the pads; they are intentional and covered by a constraint region with its own rule around the two pads.
 * **USB-C orientation** is an assumption (mouth direction guessed from the pad layout) and must be checked.
-* The AG10KL144 is an SRAM FPGA without configuration flash: the RP2040 shifts the bitstream (about 80 kB) in at every power-up (passive serial, sketch in `firmware/app/fpga_config.c`); the MSEL pins are
+* The AG10KL144 is an SRAM FPGA without configuration flash: the RP2040 shifts the bitstream (335 kB, uncompressed as the AG10K requires for PS mode, about 270 ms) in at every power-up (passive serial, sketch in `firmware/app/fpga_config.c`); the MSEL pins are
   strapped to 000 by resistors and the correct mode setting has to be checked (it is not in the AGM data sheet). A JTAG header (J2) is there for development. JLCPCB assembly of this part is unclear.
 * Vendor datasheets (AGM AGRV2K, MS9280; earlier Gowin documents) are not included (copyright); document IDs are in
   `docs/design-notes.md`.

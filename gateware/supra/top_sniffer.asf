@@ -1,0 +1,3 @@
+# Passive serial (RP2040 shifts the bitstream in): the AG10K does not support compressed bitstreams in PS mode (AG10K guide, item 14).
+# Without this line Supra writes a compressed bitstream that varies with the design (107 kB); with it the file has the fixed uncompressed size (335064 bytes).
+set_global_assignment -name ON_CHIP_BITSTREAM_DECOMPRESSION OFF
