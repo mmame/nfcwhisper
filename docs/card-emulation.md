@@ -49,7 +49,15 @@ In emulation mode the FIFO carries emulation words (`{4'hE, flags, 0, nbytes}` h
 * **Layer 4 path**: after RATS (SAK bit 5 must be set, default SAK 0x20) all frames go to the FIFO. The RP2040 loads its answer byte by byte (one chip select, the SPI slave takes
   register writes back to back), the gateware appends CRC_A and starts the answer at the latest of "frame delay over" and "go".
 
-Synthesis and place and route (AGM Supra, AG10KL144, `gateware/supra/run_supra.sh`): **3004 of 10960 LUTs (27 %), 1496 registers**, Fmax 46.6 MHz against the 13.57 MHz constraint (81 MHz domain: 114 MHz); bitstream generated. The checked-in `gateware/bitstream/top_sniffer_slave.rbf` is **still the old sniffer-only bitstream** (version 3): the emulation gateware has to be converted to a new `.rbf` (same step as for the old one) before the firmware can load it.
+Synthesis and place and route (AGM Supra, AG10KL144, `gateware/supra/run_supra.sh`): **3004 of 10960 LUTs (27 %), 1496 registers**, Fmax 46.6 MHz against the 13.57 MHz constraint (81 MHz domain: 114 MHz); bitstream generated. Bitstreams of this build in `gateware/bitstream/` (all from the same place and route run, gateware version 4):
+
+| File | Use |
+|---|---|
+| `top_sniffer_slave.rbf` (106793 bytes) | passive serial configuration by the RP2040 at power-up (`firmware/app/fpga_config.c`, linked in by `rbf2c.py`); bit-reversed copy of the `.bin`, checked |
+| `top_sniffer_sram.prg` | Supra programmer script (`bitgen sram`) to load the bitstream directly into the FPGA SRAM over JTAG for bench tests (volatile, gone at power-off); not tried on hardware |
+| `top_sniffer.bin` | raw bitstream (input of the downloader and of the conversions above) |
+
+An SVF download file could not be generated with the command line steps used here (the `bitgen download` step failed outside the full Supra flow).
 
 Tests (`gateware/sim`): `tb_emu_core.v` (core with generated Miller frames: REQA, ANTICOLL, SELECT with CRC, RATS, firmware answer with CRC, a 24 byte I-block through the FIFO words,
 HLTA, REQA ignored in halt, WUPA wakes) and `tb_top_emu.v` (top level: ADC samples, pause detector, SPI register writes, burst answer write, FIFO read). Both: 0 errors. The old sniffer
