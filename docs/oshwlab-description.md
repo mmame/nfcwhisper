@@ -39,16 +39,7 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 
 ## Block diagram
 
-```
- PCB coil -> LC tank -> diode envelope detector -> buffer/gain (COS2353SR) -> 10-bit ADC (MS9280, 13.56 MS/s)
-                                                                                 | D0..D9, OTR, CLK
-                                                                          FPGA AGM AG10KL144
-                                                                       (sampling, thresholds, demod A/B)
-                                                                                 | SPI + IRQ (+ configuration lines)
-                                                                           RP2040 (+ W25Q16 flash)
-                                                                                 | USB-C (full speed)
-                                                                                Host PC
-```
+**Signal path:** PCB coil → LC tank → envelope detector → buffer/gain → 10-bit ADC → FPGA → RP2040 → USB-C → host PC (the load modulator for card emulation sits on the LC tank and is driven by the FPGA).
 
 ## Key numbers
 

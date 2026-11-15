@@ -8,16 +8,7 @@ No RF field generation and no reader mode. Added later: **type A card emulation*
 
 Inspired by the analog HF receive path of the classic Proxmark3, but with a different digital back end:
 
-```
- PCB coil ──► LC tank ──► diode envelope detector ──► buffer/gain (COS2353SR) ──► 10-bit ADC (MS9280, 13.56 MS/s)
-                                                                                    │ D0..D9, OTR, CLK
-                                                                             FPGA AGM AG10KL144
-                                                                          (sampling, thresholds, demod A/B)
-                                                                                    │ SPI + IRQ (+ JTAG/config lines)
-                                                                              RP2040 (+ W25Q16 flash)
-                                                                                    │ USB-C (full speed)
-                                                                                   Host PC
-```
+![Signal path](docs/img/block_diagram.png)
 
 **Status: work in progress, first prototype files exported (nothing built or measured yet).** The schematic (6 pages) is complete, the 4-layer PCB is placed and routed and
 the EasyEDA DRC is clean (2026-11-15); Gerbers, BOM and CPL were exported but **not ordered**. The FPGA gateware (sniffer for type A and B, card emulation for type A) is simulated and routed in AGM Supra but

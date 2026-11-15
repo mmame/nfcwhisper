@@ -1,0 +1,36 @@
+import matplotlib; matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+BG='#0f1722'; ANA='#1f4e79'; DIG='#1b5e3b'; IO='#6b4a1f'; MOD='#5b3a6b'; TXT='#eef5ff'; AR='#9fc2e8'
+fig,ax=plt.subplots(figsize=(18.4,9.0),dpi=100); fig.patch.set_facecolor(BG); ax.set_facecolor(BG)
+ax.set_xlim(0,184); ax.set_ylim(0,90); ax.axis('off')
+def box(x,y,w,h,t,s,c):
+    ax.add_patch(FancyBboxPatch((x,y),w,h,boxstyle='round,pad=0.4,rounding_size=1.5',fc=c,ec='#cfe3ff',lw=1.6))
+    ax.text(x+w/2,y+h*0.64,t,ha='center',va='center',color=TXT,fontsize=15,fontweight='bold')
+    ax.text(x+w/2,y+h*0.30,s,ha='center',va='center',color='#cfe0f5',fontsize=11.5)
+def arrow(p,q,txt=None,dy=3.4):
+    ax.add_patch(FancyArrowPatch(p,q,arrowstyle='-|>',mutation_scale=22,lw=2.2,color=AR))
+    if txt: ax.text((p[0]+q[0])/2,(p[1]+q[1])/2+dy,txt,ha='center',va='center',color='#bcd4f0',fontsize=10.5)
+W,H=32,15; xs=[6,54,102,150]; y1=64; y2=18
+ax.text(92,85,'NFCwhisper: signal path',ha='center',va='center',color=TXT,fontsize=22,fontweight='bold')
+box(xs[0],y1,W,H,'PCB coil','4-turn spiral antenna',ANA)
+box(xs[1],y1,W,H,'LC tank','C43 + C44, clamp diodes',ANA)
+box(xs[2],y1,W,H,'Envelope detector','diodes + RC (C46 / R24)',ANA)
+box(xs[3],y1,W,H,'Buffer / gain','COS2353SR, 74HC4052',ANA)
+for i in range(3): arrow((xs[i]+W+1,y1+H/2),(xs[i+1]-1,y1+H/2))
+ax.add_patch(FancyArrowPatch((xs[3]+W/2,y1-1),(xs[3]+W/2,y2+H+1),arrowstyle='-|>',mutation_scale=22,lw=2.2,color=AR))
+ax.text(xs[3]+W/2+3,(y1+y2+H)/2,'analog',ha='left',va='center',color='#bcd4f0',fontsize=10.5)
+box(xs[3],y2,W,H,'10-bit ADC','MS9280, 13.56 MS/s',DIG)
+box(xs[2],y2,W,H,'FPGA','AGM AG10KL144',DIG)
+box(xs[1],y2,W,H,'RP2040','USB, gain control, config',DIG)
+box(xs[0],y2,W,H,'Host PC','decoded data, APDUs',IO)
+arrow((xs[3]-1,y2+H/2),(xs[2]+W+1,y2+H/2),'ADC bus + CLK')
+arrow((xs[2]-1,y2+H/2),(xs[1]+W+1,y2+H/2),'SPI + IRQ')
+arrow((xs[1]-1,y2+H/2),(xs[0]+W+1,y2+H/2),'USB-C')
+box(xs[1],40,W,10,'Load modulator','Q1/Q2 (card emulation)',MOD)
+ax.add_patch(FancyArrowPatch((xs[1]+W/2,51),(xs[1]+W/2,y1-1),arrowstyle='<|-|>',mutation_scale=18,lw=2.0,color=AR))
+ax.add_patch(FancyArrowPatch((xs[2]+4,y2+H+1),(xs[1]+W+1,45),arrowstyle='-|>',mutation_scale=20,lw=2.0,color=AR,connectionstyle='arc3,rad=-0.15'))
+ax.text(xs[1]+W+14,35,'LOAD_MOD',ha='center',va='center',color='#bcd4f0',fontsize=10.5)
+ax.text(92,9,'FPGA: sampling, thresholds, demodulation of type A and B, card emulation (type A)',ha='center',va='center',color='#cfe0f5',fontsize=12)
+ax.text(92,4,'The RP2040 also loads the FPGA bitstream (passive serial) and sets the gain through the 74HC4052.',ha='center',va='center',color='#9fb4cf',fontsize=11)
+fig.savefig('block_diagram.png',facecolor=BG,bbox_inches='tight',pad_inches=0.3)
