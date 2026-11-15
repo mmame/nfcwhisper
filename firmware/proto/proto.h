@@ -1,4 +1,4 @@
-/* Protocol decoders for the FIFO word stream of the RFIdSniffer FPGA (see docs/firmware-architecture.md). Portable C99, no SDK dependency:
+/* Protocol decoders for the FIFO word stream of the NFCwhisper FPGA (see docs/firmware-architecture.md). Portable C99, no SDK dependency:
  * the same code runs on the RP2040 and in the host tests (firmware/test). Own code. */
 #ifndef PROTO_H
 #define PROTO_H

@@ -1,4 +1,4 @@
-/* RFIdSniffer RP2040 firmware sketch (Pico SDK, not compiled yet): drains the FPGA FIFO over SPI, decodes ISO 14443 A/B frames with firmware/proto,
+/* NFCwhisper RP2040 firmware sketch (Pico SDK, not compiled yet): drains the FPGA FIFO over SPI, decodes ISO 14443 A/B frames with firmware/proto,
  * runs the automatic gain control (firmware/agc) and prints the frames as text lines on the USB CDC console.
  * Console commands: a = mode A, b = mode B, s = stop, 0..3 = manual gain index (disables the AGC), g = AGC on, ? = status.
  * Frame line: "<R|T> <A|B> t=<samples> bits=<n> f=<flags hex> <bytes hex>"
@@ -207,7 +207,7 @@ int main(void)
     agc_init(&agc);
     emu_ops_t eo = { em_hw_tx, em_hw_cmd, em_host_apdu, em_now, NULL };
     emu_init(&emu, &eo, 8, 10);                       /* FWI 8 (77 ms), WTX multiplier 10 */
-    printf("# RFIdSniffer sketch: FPGA id %02x version %02x\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION));
+    printf("# NFCwhisper sketch: FPGA id %02x version %02x\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION));
     static uint16_t words[256];
     for (;;) {
         console();

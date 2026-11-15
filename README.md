@@ -1,6 +1,8 @@
-# HF RFID Sniffer (13.56 MHz, ISO 14443 A/B, passive; type A card emulation)
+# NFCwhisper
 
-Hardware design (EasyEDA Pro) for a **passive-only** 13.56 MHz sniffer that listens to the communication between an
+**Passive ISO 14443 A/B sniffer and type A card emulator, open source hardware** (13.56 MHz, RP2040 + FPGA, USB-C)
+
+NFCwhisper is a hardware design (EasyEDA Pro) for a **passive-only** 13.56 MHz sniffer that listens to the communication between an
 ISO 14443 A/B card and a reader and forwards the decoded bit streams of both sides to a PC over USB.
 No RF field generation and no reader mode. Added later: **type A card emulation** (load modulation, up to the APDU layer, APDUs over USB), see `docs/card-emulation.md`; still no field generation.
 
@@ -114,3 +116,5 @@ Open source, compatible with the Proxmark3 project this design builds on (credit
 | Documentation | CC-BY-SA-4.0 |
 
 Details and the full licence texts: [LICENSE](LICENSE) and [LICENSES/](LICENSES/).
+
+"NFC" in the name describes the radio technology (13.56 MHz, ISO/IEC 14443). The device makes no claim of conformity to NFC Forum specifications; NFC is a trademark of its owner.

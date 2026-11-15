@@ -1,4 +1,4 @@
-// Creates the net classes and differential pairs of the RFIdSniffer PCB (run with run_on_gateway.ps1 while the PCB tab is open). Idempotence: delete the classes first if they exist.
+// Creates the net classes and differential pairs of the NFCwhisper PCB (run with run_on_gateway.ps1 while the PCB tab is open). Idempotence: delete the classes first if they exist.
 await eda.dmt_EditorControl.openDocument("2554e83787eb222a"); await new Promise(r=>setTimeout(r,2500));
 const o={};
 const C=(n,nets,col)=>eda.pcb_Drc.createNetClass(n,nets,col);

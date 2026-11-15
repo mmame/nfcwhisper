@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Placement optimiser for the RFIdSniffer PCB (simulated annealing).
+"""Placement optimiser for the NFCwhisper PCB (simulated annealing).
 Input : pcb5.json (dump of the PCB: [des, x, y, rot, [[pad, dx, dy, net], ...]], units mil, rotation as in EasyEDA)
 Output: placement.json {des: [x, y, rot]}
 Rules: decoupling caps at the pins of their IC, ADC<->FPGA and FPGA<->RP2040 SPI short, USB D+/D- short and at the RP2040,

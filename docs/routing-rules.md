@@ -61,7 +61,7 @@ Differential pairs: `USB_D` (USB_DP / USB_DM) and `USB_D_RP` (RP_DP / RP_DM).
 
 ## Manual steps in EasyEDA (the API could not do these)
 
-1. Done 2026-11-14: `manufacturing/DesignRules_RFIdSniffer_4L.json` imported (Design > Design Rules > Import); it holds the rule items `analog`, `digital`, `power`, via hole >= 0.3 mm. The items are assigned to the net classes (ANALOG_SENSITIVE: Track and Safe Spacing `analog`; ANALOG_SLOW: Track `analog`; POWER: Track `power`; ADC_BUS, FPGA_SPI, CLOCKS, FPGA_CONFIG: Track `digital`; USB: default / differential pair rule).
+1. Done 2026-11-14: `manufacturing/DesignRules_NFCwhisper_4L.json` imported (Design > Design Rules > Import); it holds the rule items `analog`, `digital`, `power`, via hole >= 0.3 mm. The items are assigned to the net classes (ANALOG_SENSITIVE: Track and Safe Spacing `analog`; ANALOG_SLOW: Track `analog`; POWER: Track `power`; ADC_BUS, FPGA_SPI, CLOCKS, FPGA_CONFIG: Track `digital`; USB: default / differential pair rule).
 2. Region rule on all layers for the coil zone: draw a rectangle (x 70..3440 mil, y 60..2066 mil) as "Constraint region" with no components, vias,
    tracks, fills and copper pour, including the inner layers.
 3. Layer manager: inner layers 1 and 2 as signal layers with copper pour (L2 +3V3, L3 GND), because power islands are needed.

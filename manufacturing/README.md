@@ -4,10 +4,10 @@ Exported from EasyEDA Pro on 2026-11-15 (PCB with a clean EasyEDA DRC). **Nothin
 
 | File | Content |
 |---|---|
-| `RFIdSniffer_Gerber.zip` | Gerber export of EasyEDA (4 copper layers `GTL`, `G1`, `G2`, `GBL`, silkscreen, solder mask, paste, outline, drills `PTH`/`NPTH`/via, flying probe file). The DRC does not rebuild pours: rebuild them (Shift+B) and save before exporting again |
-| `RFIdSniffer_BOM.csv` | BOM (UTF-8) in the form of the EasyEDA export, 43 positions, 140 designators |
-| `RFIdSniffer_CPL.csv` | placement file in the JLCPCB format (Designator, Mid X, Mid Y, Layer, Rotation) for the parts of the BOM, from the EasyEDA export |
-| `DesignRules_RFIdSniffer_4L.json` | exported design rules (4 layers, vias >= 0.3 mm) |
+| `NFCwhisper_Gerber.zip` | Gerber export of EasyEDA (4 copper layers `GTL`, `G1`, `G2`, `GBL`, silkscreen, solder mask, paste, outline, drills `PTH`/`NPTH`/via, flying probe file). The DRC does not rebuild pours: rebuild them (Shift+B) and save before exporting again |
+| `NFCwhisper_BOM.csv` | BOM (UTF-8) in the form of the EasyEDA export, 43 positions, 140 designators |
+| `NFCwhisper_CPL.csv` | placement file in the JLCPCB format (Designator, Mid X, Mid Y, Layer, Rotation) for the parts of the BOM, from the EasyEDA export |
+| `DesignRules_NFCwhisper_4L.json` | exported design rules (4 layers, vias >= 0.3 mm) |
 
 Not placed (not in BOM and CPL): `AE1` (the PCB coil, copper only), `R22` (damping resistor across the antenna, do not place), `C58` (optional compensation capacitor at the gain stage, do not place).
 In the PCB file `AE1` still carries the BOM flag "yes" until the next *Update PCB from schematic*; the BOM and CPL in this folder already leave it out.

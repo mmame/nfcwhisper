@@ -1,4 +1,4 @@
-/* Automatic gain control for the RFIdSniffer analog front end (RP2040 side). Own code, no SDK dependency.
+/* Automatic gain control for the NFCwhisper analog front end (RP2040 side). Own code, no SDK dependency.
  * The gain is selected by GAIN_A (RP2040 GPIO0) and GAIN_B (GPIO1) at the 74HC4052; index = GAIN_A | GAIN_B << 1:
  *   0 = x2 (power-up default), 1 = x1, 2 = x4.3, 3 = x11.
  * Inputs: RSSI = 12 bit ADC code of GPIO29 (detector DC level / 2) and the 'activity' bit of FPGA register 9 (reader or tag modulation seen in the last 0.6..1.2 ms).
