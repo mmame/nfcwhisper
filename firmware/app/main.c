@@ -24,7 +24,7 @@
 #define PIN_IRQ    20
 extern const uint8_t fpga_rbf[];                  /* top_sniffer_slave.rbf, generated fpga_rbf.c (CMake, rbf2c.py) */
 extern const unsigned fpga_rbf_len;
-#define PIN_LED    25
+#define PIN_LED    21        /* schematic: net LED_ACT on RP2040 pin 32 = GPIO21 (was 25, which is not connected) */
 
 static a_dec_t adec;
 static b_dec_t bdec;

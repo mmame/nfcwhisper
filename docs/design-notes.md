@@ -42,7 +42,7 @@ Notes: the bitstream (about 107 kB, `top_sniffer_slave.rbf` of the Supra flow) i
 The pin names come from the LCSC symbol (they are those of the Altera EP3C5E144, which the AGM part is said to replace); the MSEL setting for passive serial is not in the AGM data sheet.
 Unused pins (ASDO 6, nCSO 8, nCEO 101, INITDONE 98, DEVOE/DEVCLRn 86/87 and all other I/O) are left open. Supra pin numbers = package pin numbers (`gateware/supra/top_sniffer.ve`).
 
-RP2040 GPIOs in use for analog control: GPIO0/1 (gain select), GPIO29 (RSSI); for the FPGA: GPIO10/11 (configuration data/clock), GPIO16..20 (SPI, IRQ), GPIO21..24 (JTAG), GPIO26..28 (nCONFIG, CONF_DONE, nSTATUS). SWD header: SWCLK, SWDIO, GND. LED on GPIO25.
+RP2040 GPIOs in use for analog control: GPIO0/1 (gain select), GPIO29 (RSSI); for the FPGA: GPIO10/11 (configuration data/clock), GPIO16..20 (SPI, IRQ), GPIO21..24 (JTAG), GPIO26..28 (nCONFIG, CONF_DONE, nSTATUS). SWD header: SWCLK, SWDIO, GND. LED (`LED_ACT`) on GPIO21 (pin 32; GPIO25 is not connected).
 
 ## Analog chain
 
