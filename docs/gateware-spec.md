@@ -5,7 +5,7 @@ Target: GW1NZ-LV1QN48 (see `design-notes.md` for pins). Passive sniffing of ISO/
 This draft is derived from reading the Proxmark3 gateware (`hi_iso14443a.v` completely, `hi_reader.v` the
 `SNIFF_IQ` path, `define.v`, `fpga_pm3_top.v`; master of RfidResearchGroup/proxmark3) *as a description of behaviour*.
 The Proxmark3 sources are GPL-3.0. They are used here as a reference for algorithms and numbers; **no Proxmark3 code is
-copied into this repository** and the licensing route is still open (see `firmware-plan.md`, section 5). The reference
+copied into this repository**; the licence of this repository is GPL-3.0-or-later (see `LICENSE`, `NOTICE.md`). The reference
 files are kept outside the repository.
 
 ## 1. What the reference does (verified in the source text)
@@ -87,6 +87,6 @@ The device has 1152 LUT4 according to nextpnr's utilisation report (DS841 not re
 
 ## 5. Open questions
 
-* Licensing route (own implementation from ISO/IEC 14443-2/-3 versus GPL port).
+* Licensing route: decided, GPL-3.0-or-later (see `LICENSE`).
 * Carrier-locked clock in hardware now or later.
 * How much of type B decoding stays in the RP2040 versus the gateware.

@@ -93,8 +93,9 @@ flash needs the Gowin sequence from UG290 (TCK 1.3..30 MHz, `RECONFIG_N` must no
   trigger conditions.
 * USB device (full speed, vendor bulk or CDC): framed events with timestamps, config commands (thresholds, mode A/B,
   trigger), status (OTR, field strength).
-* **Licensing:** the Proxmark3 sources are GPL. Porting its decoders makes this repository GPL. Either keep the PM3 code as a
-  reference only and implement from ISO/IEC 14443-2/-3, or accept the GPL. Not decided.
+* **Licensing (decided):** the software is licensed GPL-3.0-or-later, compatible with the Proxmark3 sources, with credits to the
+  original project (`LICENSE`, `NOTICE.md`). Porting Proxmark3 decoders is therefore allowed; keep the upstream copyright header in
+  each ported file and name its origin.
 
 ## 6. Verification plan (before hardware)
 1. Python reference model: synthetic type A and B signals (envelope with 100 % / 10 % ASK, 847.5 kHz OOK and BPSK) plus the

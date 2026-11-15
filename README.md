@@ -94,7 +94,7 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
   the pads; they are intentional and covered by a constraint region with its own rule around the two pads.
 * **USB-C orientation** is an assumption (mouth direction guessed from the pad layout) and must be checked.
 * The AG10KL144 is an SRAM FPGA without configuration flash: the RP2040 shifts the bitstream (335 kB, uncompressed as the AG10K requires for PS mode, about 270 ms) in at every power-up (passive serial, sketch in `firmware/app/fpga_config.c`); the MSEL pins are
-  strapped to 000 by resistors and the correct mode setting has to be checked (it is not in the AGM data sheet). A JTAG header (J2) is there for development. JLCPCB assembly of this part is unclear.
+  strapped to 000 by resistors and the correct mode setting has to be checked (it is not in the AGM data sheet). There is no JTAG/SWD header on the board. JLCPCB assembly of this part is unclear.
 * Vendor datasheets (AGM AGRV2K, MS9280; earlier Gowin documents) are not included (copyright); document IDs are in
   `docs/design-notes.md`.
 
@@ -102,3 +102,15 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
 
 For analysing your own cards and readers (protocol research, debugging, interoperability work). Only listen to
 communication you are authorised to analyse.
+
+## Licence
+
+Open source, compatible with the Proxmark3 project this design builds on (credits in [NOTICE.md](NOTICE.md)):
+
+| Part | Licence |
+|---|---|
+| Software and gateware (`firmware/`, `gateware/`, `model/`, `tools/`) | GPL-3.0-or-later |
+| Hardware design (`RFIdSniffer.eprj2`, `manufacturing/`, board images) | CERN-OHL-S-2.0 (Open Source Hardware) |
+| Documentation | CC-BY-SA-4.0 |
+
+Details and the full licence texts: [LICENSE](LICENSE) and [LICENSES/](LICENSES/).

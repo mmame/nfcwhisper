@@ -1,0 +1,44 @@
+RFIdSniffer - licensing overview
+================================
+
+Copyright (c) 2026 Marco (mmame) and contributors.
+
+This repository contains software, gateware, hardware design files and documentation.
+Each part is under its own licence. The full texts are in the LICENSES/ folder
+(SPDX identifiers as file names). See NOTICE.md for the credits to the Proxmark3 project.
+
+| Part | Where | Licence (SPDX) |
+|---|---|---|
+| Firmware (RP2040) | firmware/ | GPL-3.0-or-later |
+| Gateware (FPGA HDL, models, testbenches, build scripts) | gateware/ (without gateware/bitstream/), model/, tools/ | GPL-3.0-or-later |
+| FPGA bitstream binaries | gateware/bitstream/ | GPL-3.0-or-later (built from the gateware above; the source is gateware/rtl/) |
+| Hardware design (schematic, PCB, library parts, antenna, Gerber/BOM/CPL) | RFIdSniffer.eprj2, manufacturing/, tools/coil/, docs/img/ (board images) | CERN-OHL-S-2.0 |
+| Documentation | README.md, docs/, firmware/README.md, gateware/README.md, tools/README.md, manufacturing/README.md | CC-BY-SA-4.0 |
+
+Why these licences
+------------------
+
+* The software follows the licence of the Proxmark3 project (GPL, version 3 or later), so
+  code, algorithms and ideas can flow in both directions. Anyone who receives the software
+  also receives the right to modify and share it under the same terms.
+* The hardware is Open Source Hardware in the sense of the OSHWA definition. CERN-OHL-S-2.0
+  is the strongly reciprocal licence: modified designs that are distributed or manufactured
+  for others must be published under the same licence. It is the hardware counterpart of the GPL.
+* The documentation is under CC BY-SA 4.0 (share alike, with attribution).
+
+Third-party material
+--------------------
+
+* Files that originate from a third party keep their own licence and copyright notice
+  (for example vendor data sheets, vendor libraries or footprints from the JLCPCB/LCSC library
+  are not part of this repository's licence and are not redistributed here unless noted).
+* The FPGA vendor tools (AGM Supra) and their licence files are not part of this repository.
+* "Proxmark" is the name of a project and product of third parties. This repository is
+  an independent project and is not endorsed by them.
+
+No warranty
+-----------
+
+The software and the hardware are provided as they are, without warranty of any kind (see the
+licence texts). The device is a passive analysis tool for your own cards and readers. Use it only
+on communication that you are authorised to analyse; the rules of your country apply.
