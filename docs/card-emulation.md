@@ -17,7 +17,7 @@ Anything that depends on the analogue behaviour (frame delay, modulation depth, 
 | ISO 14443-4 (RATS/ATS, I/R/S blocks, chaining, S(WTX), S(DESELECT)) | RP2040 `firmware/emu/isodep.c` | frame waiting time is 77 ms (FWI 8), so milliseconds of latency are fine |
 | APDUs | USB console (text lines) to the host PC | |
 
-## Hardware (schematic page `6_Card_Emulation`)
+## Hardware (schematic page `RF_Load`)
 
 * **Switch branch:** `ANT_P` -> `C62` (22 pF, C1555) -> `R49` (330 ohm, C25104) -> `Q1` drain; `Q1`/`Q2` are 2N7002 (C8545, JLCPCB basic) back to back with a common source,
   `Q2` drain to GND. The two FETs in series opposition remove the body diode path. **`C62` is essential** (found in a review, it was missing in the first version): the
