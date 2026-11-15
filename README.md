@@ -35,7 +35,11 @@ never ran on hardware; the RP2040 firmware is written and partly unit-tested on 
 | Gateware / firmware | Verilog for type A and B (detectors, FIFO, SPI, level monitor) plus card emulation (`emu_*.v`, version 4) in `gateware/`, bit-exact simulation; AGM Supra: 3004 of 10960 LUTs (27 %), Fmax 46.6 MHz (13.57 MHz constraint), bitstreams in `gateware/bitstream/` (passive serial `.rbf`, SRAM `.prg`), never loaded on hardware; RP2040: gain control (`firmware/agc/`), ISO-DEP card side (`firmware/emu/`, PC unit test), FPGA configuration (`firmware/app/fpga_config.c`), main application; none of it was built with the Pico SDK or run on hardware |
 | Model | `model/`: Python signal-chain model + Proxmark3-style type A detector for comparison (first results in `docs/firmware-plan.md`, section 8) |
 
+![PCB 3D view](docs/img/pcb_3d.png)
+
 ![PCB overview](docs/img/pcb_overview.png)
+
+Top side, rendered from the Gerber files. Logo and name are vector silkscreen (`docs/img/logo.svg`).
 
 ## Project files
 
