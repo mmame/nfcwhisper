@@ -36,6 +36,22 @@ Anything that depends on the analogue behaviour (frame delay, modulation depth, 
   copper-free zone), route `LOAD_MOD` from pin 126 and re-run DRC. The existing routing is not touched by the schematic change (the parts are new). `manufacturing/RFIdSniffer_BOM.csv`
   already lists the new parts; the CPL/Gerbers do not.
 
+### Switched tuning capacitor (schematic page 6, added 2026-11-15, in the PCB since the layout update)
+
+Sniffing wants the antenna tank far above 13.56 MHz (it loads and detunes the reader the least, see *Loading of the reader field* below), the card emulation wants it tuned like a card (about 15 to 16 MHz). A second, resistor free branch switches the difference in.
+**More capacitance means a lower resonance frequency** (f = 1 / (2 pi sqrt(L C)), L about 2.9 uH): 28 pF = 17.7 MHz, 30 pF = 17.1, 32 pF = 16.5, 34 pF = 16.0, 36 pF = 15.6, 38 pF = 15.2, 40 pF = 14.8, 44 pF = 14.1, 48 pF = 13.5 MHz.
+
+    ANT_P -- C76 6.8 pF -- DET_D -- Q3 (2N7002) -- DET_S -- Q4 (2N7002) -- GND         (back to back like the load modulator Q1/Q2)
+    DETUNE_SW (FPGA pin 127) -- R55 22 ohm -- DET_G (gates);  R56 100 k DET_G -> GND;  R57 1 M DET_S -> GND
+
+Parts: C76 6.8 pF (C1576, an **extended** part: JLCPCB charges a fee per extended part number; the basic 10 pF C32949 was used first), Q3/Q4 C8545, R55 C25092, R56 C25741, R57 C26083 (basic). C76 was changed from 10 pF to 6.8 pF in place (schematic and PCB) because the off-state residue
+is the series connection of C76 and the two FET capacitances (about 4.5 pF, estimated): 10 pF gives 3.1 pF residue and **+6.9 pF** when switched in, 6.8 pF gives 2.7 pF residue and **+4.1 pF** when switched in. Fitting 10 pF back (C32949) is a one part change if more swing is wanted.
+Control: gateware version 8, ctrl register bit 6 (`CTRL_DETUNE`, console command `T`); the pin is also high **while the card emulation is enabled** (register 16 bit 0). Low or high impedance (FPGA not configured) means switched out: R56 holds the gates low.
+
+**What this means for C43/C44 on page 5.** The **sniffing** state is the one with the branch off, so everything that is permanently on the antenna has to add up to about 30 pF *including* the 2.7 pF residue of this branch and the 4 to 5 pF of the load modulator (17.1 MHz); switched in it is then about 34 pF (16.0 MHz).
+The budget below (37 to 41 pF) did not contain this branch: with the residue it would be 40 to 44 pF (14.8 to 14.1 MHz) in the sniffing state, i.e. closer to 13.56 MHz, the opposite of the aim. So **C43/C44 must be reduced by about 8 to 12 pF** (estimate): for example C44 (3.3 pF) not fitted and C43 15 pF -> 10 pF (C32949, basic) or
+8.2 pF (C1579, extended); the exact values follow from the measurement of the coil. Not changed in the schematic yet, decide after measuring.
+
 ### Antenna tuning budget (estimate, measure before trusting it)
 
 Target: 13.56 MHz with L about 2.9 uH (model without parasitics, +-15 %) needs about 47.5 pF in total. Contributions at `ANT_P` (typical data sheet values from memory, not
@@ -55,6 +71,31 @@ because a reader field with the modulator and the detector loads the coil furthe
 `C43`/`C44` for the measured value.** The envelope detector also damps the tank (Q drops about 2x), which helps the broadband sniffer. The switch capacitance is voltage dependent;
 if that shows on the bench, replace the switch or increase the series capacitor ratio (see `C62`).
 
+### Loading of the reader field (model, 2026-11-15)
+
+Does the board take too much energy out of the field? `model/coil_loading.py` couples three series resonant loops (reader antenna 1 uH, loaded Q about 21, tuned to 13.56 MHz; this board 2.9 uH; an ISO card 3.5 uH, resonance 15.5 MHz, Q about 12) and compares tunings of the board.
+All values are assumptions; the numbers are relative and say what to expect, not what will be measured.
+
+* **Energy is not the problem, detuning is.** At a coupling k = 0.2 the board takes 2 to 8 % of the power that the reader sends into its antenna (a card in the same place: 7 %), at k = 0.05 hardly anything. What hurts is the reactive part: the coil is a second resonant circuit next to the reader and pulls the reader antenna off its frequency, so the antenna current drops.
+* **Reader antenna current with the board near the reader (no card), relative to the free antenna:**
+
+| board tuning | k = 0.05 | 0.10 | 0.20 | 0.30 | 0.40 |
+|---|---|---|---|---|---|
+| as designed, resonance 14.8 MHz, Q 40 | 93 % | 63 % | 21 % | 10 % | 6 % |
+| detuned upwards, resonance 17 MHz, Q 40 | 99 % | 92 % | 55 % | 28 % | 16 % |
+| damped with R22, 14.8 MHz, Q 12 | 89 % | 59 % | 22 % | 10 % | 6 % |
+| detuned and damped, 17 MHz, Q 12 | 98 % | 90 % | 53 % | 28 % | 16 % |
+| resonance at 13.56 MHz, Q 40 (worst case) | 32 % | 11 % | 3 % | 1 % | 1 % |
+| an ISO card alone (for comparison) | 95 % | 74 % | 32 % | 16 % | 9 % |
+
+* **As designed the board loads a reader about 1.5 times as much as a card (21 % against 32 % at k = 0.2); at 17 MHz it loads it less than a card (55 %).** The damping resistor R22 does not help the reader: the loss is mostly reactive, the resistor only burns more power in the board. Do not fit it for this purpose.
+* **The uncertain part is the resonance itself.** The budget above gives about 15 MHz unloaded with L = 2.9 uH +-15 %, i.e. 13.8 to 15.9 MHz, and the modulator and the detector pull it further down. If the loaded resonance lands close to 13.56 MHz the board behaves like the worst case line: a reader a few centimetres away would lose most of its field. Measure the coil (and the loaded tank) before judging.
+* **A card behind the board** (reader, board, card in a row, k(reader, board) = k(board, card) = 0.4, direct k = 0.15): the card gets 32 to 44 % of the voltage it would get without the board, with k = 0.2 / 0.2 / 0.05 it gets 72 to 106 %, and at a loose coupling (0.1 / 0.1 / 0.02) the board even helps (167 to 215 %, it acts as a repeater). A card in contact with the board at close range may therefore not start; a few millimetres of distance are enough to change that.
+* **What to do (no board change needed):**
+  1. For sniffing choose the tank resonance **well above 13.56 MHz, about 17 MHz or more**. With 2.9 uH that is about 30 pF in total, i.e. fit less than now: leave C44 (3.3 pF) unfitted and, if the measured resonance is still low, replace C43 (15 pF) by 8.2 to 10 pF. The coil then acts like a pick-up coil with a gain of about 2.7 at 13.56 MHz, which is plenty close to a reader (volts); the sensitivity at long range is lower.
+  2. For card emulation the board should behave like a card (resonance about 15 MHz, as now). Sniffing and emulation share the coil, so the fitting of C43/C44 is a choice per use; a switched capacitor would be a board change.
+  3. Measure on the bench: tank resonance with a NanoVNA and a pick-up loop, then the reader's antenna current or field (or the read distance of a real card) with and without the board at 1, 2 and 4 cm.
+
 ## Gateware (`gateware/rtl/emu_*.v`, version 4)
 
 Registers 16..31 (see the header of `top_sniffer.v`): enable/7-byte/monitor, ATQA, SAK, UID[7], frame delay adjust, answer buffer, status, command. `ctrl` must have `run` set.
@@ -71,7 +112,7 @@ In emulation mode the FIFO carries emulation words (`{4'hE, flags, 0, nbytes}` h
 * **Layer 4 path**: after RATS (SAK bit 5 must be set, default SAK 0x20) all frames go to the FIFO. The RP2040 loads its answer byte by byte (one chip select, the SPI slave takes
   register writes back to back), the gateware appends CRC_A and starts the answer at the latest of "frame delay over" and "go".
 
-Synthesis and place and route (AGM Supra, AG10KL144, `gateware/supra/run_supra.sh`): **3251 of 10960 LUTs (29 %), 1666 registers** (with protocol detector and dual mode, gateware version 6), Fmax 42 to 43 MHz against the 13.57 MHz constraint (81 MHz domain: 106 to 108 MHz); bitstream generated. Bitstreams of this build in `gateware/bitstream/` (all from the same place and route run, gateware version 6):
+Synthesis and place and route (AGM Supra, AG10KL144, `gateware/supra/run_supra.sh`): **3412 of 10960 LUTs (31 %), 1717 registers** (with protocol detector, dual mode, automatic tag side and the detune pin, gateware version 8), Fmax 41 to 45 MHz against the 13.57 MHz constraint (81 MHz domain: 102 to 106 MHz); bitstream generated. Bitstreams of this build in `gateware/bitstream/` (all from the same place and route run, gateware version 8):
 
 | File | Use |
 |---|---|

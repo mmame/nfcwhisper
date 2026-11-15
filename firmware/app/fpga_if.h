@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* register map of gateware version 5 (gateware/rtl/top_sniffer.v) */
+/* register map of gateware version 8 (gateware/rtl/top_sniffer.v) */
 enum {
     REG_CTRL      = 0,   /* bit0 mode (0 = A, 1 = B), bit1 run, bit2 flush FIFO (pulse), bit3 re-arm detectors (pulse) */
     REG_MARGIN    = 1,   /* type A tag detector margin (default 4) */
@@ -22,7 +22,7 @@ enum {
     REG_MON       = 9,   /* bit0 activity (modulation seen in the last 0.6..1.2 ms), bit1 sequence toggle */
     REG_CLIP      = 10,  /* ADC samples at the rails in the last interval of 8192 samples, 0..15 */
     /* protocol detection (detection only, gateware/rtl/proto_detect.v); the counters are cleared by a re-arm */
-    REG_PD_FLAGS  = 11,  /* bit0 type A seen, bit1 type B seen, bit2 latest evidence was type B, bit3 any evidence */
+    REG_PD_FLAGS  = 11,  /* bit0 type A seen, bit1 type B seen, bit2 latest evidence was type B, bit3 any evidence, bits5:4 state: 0 unknown, 1 type A, 2 type B (type of the last reader frame) */
     REG_PD_A      = 12,  /* type A evidence count: short reader pauses (saturates at 255) */
     REG_PD_B      = 13,  /* type B evidence count: reader start/end of frame, long low level of 10..11 etu (saturates at 255) */
     /* card emulation (type A tag), gateware/rtl/emu_core.v */
@@ -44,6 +44,8 @@ enum {
 #define CTRL_FLUSH  0x04
 #define CTRL_REARM  0x08
 #define CTRL_DUAL   0x10   /* type A and B words in one stream, separated by marker words 0xF000 / 0xF001 */
+#define CTRL_DETUNE 0x40   /* pin detune_sw high: switched tuning capacitor connected (emulation tuning); the gateware also sets the pin while the card emulation is enabled */
+#define CTRL_AUTO   0x20   /* dual mode only: switch off the tag side of the protocol that is not on the air (type of the last reader frame, REG_PD_FLAGS bits 5:4) */
 
 void     fpga_init(void);
 void     fpga_reg_write(uint8_t addr, uint8_t value);

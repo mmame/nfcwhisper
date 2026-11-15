@@ -54,7 +54,7 @@ These vectors have no noise on the word level beyond what the models produce, no
 
 ## Dual mode (gateware version 6)
 
-Control register bit 4 (`CTRL_DUAL`, console command `d`) makes the FPGA send the type A and the type B words in one FIFO stream. Both word formats are unchanged; a marker word precedes every change of the stream
+Control register bit 4 (`CTRL_DUAL`, console command `d`; bit 5 `CTRL_AUTO` with command `D` additionally mutes the tag side of the protocol that is not on the air, see `gateware/README.md`) makes the FPGA send the type A and the type B words in one FIFO stream. Both word formats are unchanged; a marker word precedes every change of the stream
 (`0xF000` = type A words follow, `0xF001` = type B words follow). `dual_feed_word()` in `firmware/proto` splits the stream and feeds the two decoders (words before the first marker are dropped; call `dual_reset()` whenever the FIFO is flushed or the
 detectors are started, because the FPGA sends a marker first again). Load estimate (not measured): the type A stream is the heavy one, up to about 121 k words per second (about 240 kB/s) while there is activity, 150 to 300 cycles per word
 on the Cortex-M0+ (about 14 to 28 % of one core at 133 MHz); the type B stream is a few thousand words per second. The SPI link at 8 MHz carries about 1 MB/s raw, so the total stays well below it. In dual mode both streams contain noise from the other protocol

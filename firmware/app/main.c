@@ -30,8 +30,10 @@ static a_dec_t adec;
 static b_dec_t bdec;
 static dual_t dual;
 static agc_t agc;
-static bool agc_on = true, mode_b = false, mode_dual = false, running = false;
+static bool agc_on = true, mode_b = false, mode_dual = false, mode_auto = false, tune_sw = false, running = false;
 static uint8_t gain_idx = 0;
+/* control register value without the pulse bits: mode, dual, auto, run and the manual tuning switch (the card emulation switches the tuning capacitor on by itself) */
+static uint8_t ctrl_base(void) { return (uint8_t)((mode_b ? CTRL_MODE_B : 0) | (mode_dual ? CTRL_DUAL : 0) | (mode_auto ? CTRL_AUTO : 0) | (tune_sw ? CTRL_DETUNE : 0) | CTRL_RUN); }
 static emu_t emu; static bool emu_on = false, field_on = false;
 #define FIELD_ON_ADC  120     /* RSSI (12 bit) above which a reader field counts as present; placeholder, to be calibrated on hardware */
 #define FIELD_OFF_ADC  60
@@ -61,7 +63,7 @@ static void apply_gain_change(void)
     sleep_us(100);
     fpga_reg_write(REG_DROP_ON, on > 255 ? 255 : on);
     fpga_reg_write(REG_DROP_OFF, off > 255 ? 255 : off);
-    fpga_reg_write(REG_CTRL, (mode_b ? CTRL_MODE_B : 0) | (mode_dual ? CTRL_DUAL : 0) | CTRL_RUN | CTRL_REARM);
+    fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_REARM);
     a_flush(&adec); b_flush(&bdec); b_reset_time(&bdec); dual_reset(&dual);   /* the FPGA time base restarts at the re-arm */
 }
 
@@ -78,12 +80,12 @@ static void agc_task(void)
     if (g != gain_idx) { set_gain(g); apply_gain_change(); }
 }
 
-static void start(bool b, bool both)
+static void start(bool b, bool both, bool autoc)
 {
-    mode_b = b; mode_dual = both; running = true;
+    mode_b = b; mode_dual = both; mode_auto = both && autoc; running = true;
     a_init(&adec, on_frame, NULL); b_init(&bdec, on_frame, NULL); b_reset_time(&bdec); dual_init(&dual, &adec, &bdec);
-    fpga_reg_write(REG_CTRL, (b ? CTRL_MODE_B : 0) | (both ? CTRL_DUAL : 0) | CTRL_RUN | CTRL_FLUSH);
-    printf("# running, mode %c, gain x%u.%u, AGC %s\n", both ? 'D' : (b ? 'B' : 'A'), gain_x10[gain_idx] / 10, gain_x10[gain_idx] % 10, agc_on ? "on" : "off");
+    fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_FLUSH);
+    printf("# running, mode %c, gain x%u.%u, AGC %s\n", both ? (mode_auto ? 'E' : 'D') : (b ? 'B' : 'A'), gain_x10[gain_idx] / 10, gain_x10[gain_idx] % 10, agc_on ? "on" : "off");
 }
 
 /* ---- card emulation glue ---- */
@@ -120,7 +122,7 @@ static void emu_start(const char *args)
     uint16_t atqa = (n == 7) ? 0x0044 : 0x0004; uint8_t sak = 0x20, t[2];
     while (*p == ' ') p++;
     if (parse_hex(p, t, 2, &p) == 2) { atqa = (uint16_t)(t[1] << 8 | t[0]); while (*p == ' ') p++; if (parse_hex(p, t, 1, &p) == 1) sak = t[0]; }   /* ATQA as sent on the air: low byte first */
-    running = false; agc_on = false; set_gain(EMU_GAIN_IDX); mode_b = false; mode_dual = false;
+    running = false; agc_on = false; set_gain(EMU_GAIN_IDX); mode_b = false; mode_dual = false; mode_auto = false;
     fpga_reg_write(REG_CTRL, CTRL_FLUSH);
     fpga_emu_config(uid, n, atqa, sak);
     emu_reset(&emu);
@@ -185,15 +187,17 @@ static void console(void)
     }
     if (c0 == 'E' || c0 == 'X' || c0 == 'R') { in_line = true; ll = 0; line[ll++] = (char)c0; return; }
     int c = c0;
-    if (c == 'a') start(false, false);
-    else if (c == 'b') start(true, false);
-    else if (c == 'd') start(false, true);                                    /* dual: type A and B at the same time */
+    if (c == 'a') start(false, false, false);
+    else if (c == 'b') start(true, false, false);
+    else if (c == 'd') start(false, true, false);                             /* dual: type A and B at the same time */
+    else if (c == 'D') start(false, true, true);                              /* dual with automatic choice of the tag side (mode E in the status line) */
+    else if (c == 'T') { tune_sw = !tune_sw; if (running) fpga_reg_write(REG_CTRL, ctrl_base()); else if (tune_sw) fpga_reg_write(REG_CTRL, CTRL_DETUNE); else fpga_reg_write(REG_CTRL, 0); }   /* switched tuning capacitor on/off (bench) */
     else if (c == 's') { running = false; fpga_reg_write(REG_CTRL, 0); a_flush(&adec); b_flush(&bdec); }
     else if (c >= '0' && c <= '3') { agc_on = false; set_gain((uint8_t)(c - '0')); if (running) apply_gain_change(); }
     else if (c == 'g') { agc_on = true; agc_init(&agc); }
-    else if (c == '?') printf("# id=%02x version=%02x level=%u clip=%u mon=%02x gain idx %u agc %d proto flags %x A %u B %u\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION),
+    else if (c == '?') printf("# id=%02x version=%02x level=%u clip=%u mon=%02x gain idx %u agc %d proto flags %x state %u A %u B %u\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION),
                               fpga_fifo_level(), fpga_reg_read(REG_CLIP), fpga_reg_read(REG_MON), gain_idx, agc_on,
-                              fpga_reg_read(REG_PD_FLAGS) & 0xF, fpga_reg_read(REG_PD_A), fpga_reg_read(REG_PD_B));
+                              fpga_reg_read(REG_PD_FLAGS) & 0xF, (fpga_reg_read(REG_PD_FLAGS) >> 4) & 3u, fpga_reg_read(REG_PD_A), fpga_reg_read(REG_PD_B));
 }
 
 int main(void)

@@ -26,6 +26,7 @@ RP2040 core (`+1V1`) comes from its own regulator. History: GW1NZ-LV1 (1.2 V cor
 |---|---|---|
 | 13.56 MHz clock in (CLK2, PLL input) | 24 | - |
 | FIELD_CLK (carrier comparator, plain I/O on the left package side, not used by the gateware yet) | 125 | - |
+| DETUNE_SW (switched tuning capacitor of the antenna, output, static) | 127 | detune_sw |
 | LOAD_MOD (card emulation: load modulation switch gate, `load_mod`) | 126 | - |
 | ADC data D0..D9 | 1, 2, 3, 7, 10, 11, 28, 30, 31, 32 | - |
 | ADC OTR, ADC clock (FPGA output) | 33, 34 | - |

@@ -160,15 +160,15 @@ Supra: see the numbers in the README section on the type B demodulator (about 1.
 ## Protocol detection, detection only (2026-11-15, gateware version 5)
 
 * `rtl/proto_detect.v` observes the two reader detectors that run in parallel anyway (`reader_a_det`, `reader_b_edge`) and counts evidence for the protocol on the air:
-  type A = a short pause (`car` low for 8 to 96 samples, about 0.6 to 7 us), type B = the long low level of the reader's start/end of frame (10 to 11 etu, counted when `car` is low for 1100 to 1600 samples
-  or when two consecutive `reader_b_edge` events, falling then rising, are 1100 to 1600 samples apart). Counters saturate at 255, are kept in Gray code (one bit changes per count, so the 81 MHz domain reads them through a plain two flip-flop synchroniser) and are cleared by the re-arm bit.
+  type A = a short pause (`car` low for 16 to 64 samples, about 1.2 to 4.7 us), type B = the long low level of the reader's start/end of frame (10 to 11 etu, counted when `car` is low for 1240 to 1440 samples
+  or when two consecutive `reader_b_edge` events, falling then rising, are 1240 to 1440 samples apart). Counters saturate at 255, are kept in Gray code (one bit changes per count, so the 81 MHz domain reads them through a plain two flip-flop synchroniser) and are cleared by the re-arm bit.
   It does not change what the packer sends: the mode bit (register 0) still selects the stream.
 * Registers: 11 `{4'b0, valid, last, seen B, seen A}` (last: 1 = the latest evidence was type B), 12 type A count, 13 type B count. The RP2040 decides (`firmware/app/fpga_if.h`: `REG_PD_FLAGS`, `REG_PD_A`, `REG_PD_B`; the `?` command prints them).
 * Tests: `sim/tb_proto_detect.v` (`-DNCYC=26436`) is cycle-exact against `model/proto_detect_model.py` (pause widths at the limits, edge pairs, time counter wrap-around, same-cycle coincidence, saturation, reset): 0 errors. Through the top level
   (`sim/tb_top_sniffer.v` with `-DNSAMP=15536 -DNEXP=46`): type A frame -> flags 1001, A evidence 6, B evidence 0; (`sim/tb_top_sniffer_b.v` with `-DNSAMP=21761 -DNE=16 -DNT=13`): type B frame -> flags 1110, A evidence 0, B evidence 3. Mode A, mode B and the card emulation tests are unchanged and pass.
   Simulation: `iverilog -g2012 ... ../rtl/*.v pll1_model.v tb_top_sniffer.v` (oss-cad-suite, `PATH` needs its `bin` and `lib` folders).
 * Supra: 3148 of 10960 LUTs (28 %, +144), 1604 registers, Fmax 37 to 42 MHz at the 13.57 MHz constraint (81 MHz domain 91 to 98 MHz). New bitstreams in `bitstream/` (still uncompressed, 335064 bytes).
-* Limits: the thresholds (pause widths, 1100 to 1600 samples) are first guesses from the standard's timing and need real signals; strong-field AC-coupling effects, noise bursts, ISO 15693 and FeliCa are not handled (a frame check by CRC/parity in the RP2040 should confirm the detection).
+* Limits: the thresholds (pause widths 16 to 64 samples, start of frame 1240 to 1440 samples) are first guesses from the standard's timing and need real signals; strong-field AC-coupling effects, noise bursts, ISO 15693 and FeliCa are not handled (a frame check by CRC/parity in the RP2040 should confirm the detection).
   Not done yet: a protocol tag in the FIFO words (needed to send A and B at the same time) and the automatic choice of the tag demodulator.
 
 
@@ -181,10 +181,39 @@ Supra: see the numbers in the README section on the type B demodulator (about 1.
 * Each stream has an 8 word queue in the mux (the B packer writes up to 5 words on consecutive clocks, the A packer up to 2; the waiting stream must be buffered while the other one is sent). A sticky overflow flag is register 9 bit 2 (never set in the tests).
 * What the tag does not do: it does not decide which stream is "right". In dual mode the A packer also produces words while a type B tag answers (the BPSK subcarrier looks like activity to the type A tag detector: 177 A words
   next to 16 B edges and 13 B tag words in the type B test), and the B detector reports edges for type A pauses. The RP2040 should use the evidence counters (registers 11 to 13) to ignore the stream that has no valid frames.
-* Known limitation found while designing this: `reader_b_edge` takes its working threshold from the **first** edge it sees (half of its amplitude). If a type A pause (100 % ASK, a very large step) is the first edge, the threshold is set far too high and
-  the 10 % steps of a later type B frame are missed until the next re-arm. In dual mode the first reader frame decides. Planned fix: do not let obviously huge steps set the threshold; not done, needs signal levels from the bench.
+* The known limitation that was found while designing this (the type B edge detector locking its threshold on a type A pause) is fixed, see the next section.
 * Tests: `sim/tb_stream_mux.v` (random bursts of both streams, 80000 words, order and content checked via the markers: 0 errors, no overflow); `sim/tb_top_dual.v` through the top level and SPI with the signals of the single mode tests
   (`-DDUAL_A -DNSAMP=15536 -DNEXP=46`: the type A stream is identical to the single mode result, 46 words, plus 16 type B words and 19 markers; `-DDUAL_B -DNSAMP=21761 -DNE=16 -DNT=13`: the type B stream is identical, 16 edges, 13 tag words, 6 syncs, plus 177 type A words and 66 markers).
   Single mode A and B (`tb_top_sniffer*.v`) and the card emulation tests are unchanged and pass. Host test `firmware/test/test_proto.c`: both single mode vectors and a dual stream built from them in chunks of 3 and 5 words with markers (7/7 type A and 4/4 type B frames).
 * Supra: 3251 of 10960 LUTs (29 %), 1666 registers, Fmax 42 to 43 MHz at 13.57 MHz (81 MHz domain 106 to 108 MHz); new bitstreams in `bitstream/`.
-* Not done: automatic choice of the tag demodulator from the type of the last reader frame, a cut-off for the stream without valid frames, a fix of the B threshold lock-in (above), a test with a mixed A+B signal (needs a generator that keeps the idle baselines of both detectors consistent).
+* Not done at this point: automatic choice of the tag side, the threshold fix, a test with a mixed A+B signal (all three are in the next section).
+
+
+## Threshold fix and automatic choice of the tag side (2026-11-15, gateware version 7)
+
+**Edge detector threshold (`rtl/reader_b_edge.v`).** The detector took its working threshold from the first edge it saw (half of its size). With a type A pause (100 % ASK, clipped at the ADC rails, about 513 counts at every gain) as the first edge the
+threshold went to about 450 and the 10 % steps of a later type B frame (40 to 410 counts depending on the gain) were never seen; in the mixed test signal (type A session, then type B session, gain 2) the old detector reported 12 edges, all in the type A session and none of
+the 16 edges of the type B frame. Now: (1) `unlock` from `proto_detect` (a type A pause was recognised) puts the threshold back to the noise based start value and sets `first` again; (2) for 255 samples after an unlock no edge may set the threshold (the unlock comes
+after the falling edge of the pause, the rising edge of the same pause would set it again: found in the simulation); (3) an edge sets the threshold only if it is at least four times the start threshold (`big`): the 847.5 kHz subcarrier of a type A answer (about 15 to 160 counts for 3 % modulation at gain 1 to 11) must not lower the threshold to 13, where the ringing after every real
+edge of a later type B frame is reported as edges (found in the simulation). Rule (3) is also in `model/readerb_hw.py`; the type B vectors are unchanged (bit-exact, 16 edges).
+Price: in a type A session the edge detector reports the steps of the type A answer as edges (31 words around the pauses and the answer in the mixed signal; a 3 % answer at gain 2 is about 30 counts, the start threshold is 18). They are reader side noise: the firmware must ignore type B edges that do not form a start of frame.
+Tried and dropped: muting reader edges while the tag detector sees activity (the pauses of the reader make the tag detector fire briefly, so the first edge was muted and the mute never ended).
+
+**Window of the evidence.** Found with the mixed signal: type B evidence from the edge pair counted the gap between the last edge of a type A reader frame and the first edge of the answer (1104 samples, the frame delay time is 1172 or 1236 clocks), so the window is 1240 to 1440 samples
+(10 to 11 etu = 1280 to 1408, measured 1275 in the model); the type A window is 16 to 64 samples (35 to 38 measured; a low level of 93 samples inside a type B frame at gain 2 counted as a pause with the old window of 8 to 96).
+
+**Automatic choice of the tag side (control bit 5 `auto`, dual mode only, firmware `CTRL_AUTO`, console command `D`).** `proto_detect` keeps a state (register 11 bits 5:4: 0 unknown, 1 type A, 2 type B) = type of the last reader frame: set by the evidence, back to unknown after 2^21 samples (about 155 ms) without evidence; type B evidence
+does not take over from type A within 4095 samples of the last type A evidence. With `auto`: while the state is type B the type A tag detector is muted (its `tick` is forced to 0, so the type A packer sees no tag activity and its idle suppression removes the words), while it is type A the type B tag demodulator is muted (SOF, bit and end events dropped).
+The reader side is never gated. The answer of a card always follows its reader frame, whose evidence is complete before the answer starts (type A: the first pause, type B: the start of frame), so the frame start cannot be lost.
+Result in the simulation: mixed signal: type A words 210 -> 54, the type B edges of the type B session (16, exact) and its 13 tag words unchanged; type B signal alone: type A words 177 -> 52; type A signal alone: the type A stream is identical (46 words), the state reads type A.
+Limits: after a type A frame a type B frame within 0.3 ms gets its tag side muted (state still A); an evidence error flips the state; thresholds are first guesses.
+
+Tests (`sim/`): `tb_top_dual.v` with `-DDUAL_MIX -DNSAMP=28397 -DNE=16 -DNT=13` (type A session followed by a type B session, vectors from `model/gen_vectors_mix.py`: the last 16 type B edge words must be exactly those of the type B session, computed by the integer model `readerb_hw` on the B part with its own idle lead; 13 tag words, the data and end words equal the single mode test) and `-DAUTO` for the automatic choice; `tb_proto_detect.v`
+(`-DNCYC=26464`, vectors from `model/proto_detect_model.py`) with the new windows; all earlier tests unchanged and passing. Supra (gateware version 7): 3354 of 10960 LUTs (30 %), 1716 registers, Fmax 40 to 45 MHz at 13.57 MHz, 87 to 95 MHz in the 81 MHz domain (thin: 7 % above the constraint in the worst run); bitstreams in `bitstream/`.
+
+
+## Detune pin (2026-11-15, gateware version 8)
+
+Output `detune_sw` on pin 127 (`gateware/supra/top_sniffer.ve`) drives the switched tuning capacitor of the antenna (schematic page 6, `docs/card-emulation.md`): high = connected. It is `ctrl[6] | r_em[0]` (control register bit 6, or the card emulation is enabled), a static output without synchroniser;
+low after reset and while the FPGA is unconfigured (the gates are held low by R56). Test `sim/tb_detune.v`: low after reset, high with ctrl bit 6, high with the emulation enabled, low again afterwards, 0 errors. Register 0 reads back `{1'b0, bit6, bit5, bit4, 2'b0, run, mode}`.
+Version 8 also changes nothing else; all earlier tests pass. Supra: 3412 of 10960 LUTs (31 %), 1717 registers, Fmax 41 to 45 MHz at 13.57 MHz, 102 to 106 MHz in the 81 MHz domain; bitstreams of version 8 in `bitstream/`.

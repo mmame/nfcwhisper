@@ -23,7 +23,7 @@ def run(codes, margin=8, emit=None):
             ev.append(((tb - 6) & 0xFFFF, 1 if d[tb] > 0 else 0))
             if emit is not None:
                 emit.append(n + 23)                      # sample whose processing makes edge_valid pulse (one clock later)
-            if first:
+            if first and best >= 4 * (2 * noise + margin):
                 first = False
                 thr = max(best >> 1, noise + margin)
             n += 40

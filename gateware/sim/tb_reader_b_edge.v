@@ -6,7 +6,7 @@ module tb_reader_b_edge;
     reg [9:0]  sample = 0;
     wire edge_valid, edge_dir, calibrated; wire [15:0] edge_time;
     integer n, ne, errors;
-    reader_b_edge dut (.clk(clk), .rst(rst), .sample(sample), .edge_valid(edge_valid), .edge_dir(edge_dir),
+    reader_b_edge dut (.clk(clk), .rst(rst), .sample(sample), .unlock(1'b0), .edge_valid(edge_valid), .edge_dir(edge_dir),
                        .edge_time(edge_time), .calibrated(calibrated));
     always #37 clk = ~clk;
     initial begin

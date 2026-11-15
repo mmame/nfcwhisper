@@ -24,3 +24,7 @@ and of the Proxmark3-style type-A detector, used to choose thresholds/gain and t
 * `tagb_track.py`, `run_track.py` - fixed reference vs. decision-directed tracking vs. differential detection for sample-clock offsets (the gateware uses the differential variant).
 
 Run with `python run_a_test.py 0.03` from this folder (NumPy required). Not done yet: tag-side ETU/SOF synchronisation (the BPSK test assumes known alignment), a combined A+B stream test, plots.
+
+* `proto_detect_model.py` - cycle-exact model of `gateware/rtl/proto_detect.v` (type A pause and type B start of frame evidence, state) and the vector generator of `gateware/sim/tb_proto_detect.v`.
+* `gen_vectors_mix.py` - a type A session followed by a type B session through one modelled chain (consistent idle baselines) and the expected type B edge words of the B session (`readerb_hw` on the B part); vectors of `tb_top_dual.v -DDUAL_MIX`.
+* `coil_loading.py` - three coupled series resonant loops (reader antenna, this board, an ISO card): how much the board loads and detunes a reader field and what it does to a card behind it, for several tank tunings (assumed component values, relative results only; see `docs/card-emulation.md`, "Loading of the reader field").

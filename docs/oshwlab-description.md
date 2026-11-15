@@ -31,7 +31,7 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 * **Analog front end:** diode envelope detector, COS2353SR op-amp stage (VMID buffer and gain), 74HC4052 gain select (x1, x2, x4.3, x11),
   RSSI tap, field comparator, separate filtered analog supply.
 * **10-bit ADC:** MS9280, 13.56 MS/s, parallel to the FPGA.
-* **FPGA:** AGM AG10KL144 (10K LUT, LQFP-144). The sniffer for type A and B and the type A card emulation take 3251 of 10960 LUTs (29 %) in AGM Supra.
+* **FPGA:** AGM AG10KL144 (10K LUT, LQFP-144). The sniffer for type A and B and the type A card emulation take 3412 of 10960 LUTs (31 %) in AGM Supra.
   The RP2040 loads the bitstream at every power-up (passive serial, 335 kB, about 270 ms), so no configuration flash is needed.
 * **RP2040:** USB device, gain control, ISO-DEP card side, FPGA configuration and the SPI link to the FPGA.
 * **Card emulation (type A):** load modulator (two back-to-back 2N7002), frame delay and bit level in the gateware, ISO 14443-4 and APDUs over USB.
@@ -48,7 +48,7 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 | Board size | 171.2 x 54 mm, 4 layers, corner radius 3.18 mm |
 | Carrier | 13.56 MHz, ISO/IEC 14443 type A (106 kbit/s) and B |
 | ADC | MS9280, 10 bit, 13.56 MS/s used (35 MS/s max) |
-| FPGA | AGM AG10KL144, 3251 of 10960 LUTs used (29 %), 1666 registers |
+| FPGA | AGM AG10KL144, 3412 of 10960 LUTs used (31 %), 1717 registers |
 | MCU | RP2040 with W25Q16 QSPI flash |
 | Antenna | 4-turn PCB spiral, about 2.9 uH (model estimate), tuned with C43 15 pF + C44 3.3 pF |
 | Power | USB-C, 5 V; AMS1117 for 3.3 V, 1.2 V (FPGA core) and 2.5 V (PLL) |

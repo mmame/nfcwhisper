@@ -2,7 +2,7 @@
 gateware/sim/tb_proto_detect.v.  Run from this folder:  python proto_detect_model.py   (writes ../gateware/sim/vec_pd_stim.hex, vec_pd_exp.hex)."""
 import os
 
-A_MIN, A_MAX, B_MIN, B_MAX = 8, 96, 1100, 1600
+A_MIN, A_MAX, B_MIN, B_MAX = 16, 64, 1240, 1440
 
 
 def gray(x):
@@ -87,19 +87,19 @@ def scenario():
     idle(10, cal=0)
     idle(30)
     # type A: pause widths around the limits
-    for w in (5, 7, 8, 40, 96, 97, 128):
+    for w in (5, 15, 16, 40, 64, 65, 96, 128):
         pause(w)
     # type B through the pause threshold: long low periods
-    for w in (1099, 1100, 1300, 1600, 1601):
+    for w in (1239, 1240, 1300, 1440, 1441):
         pause(w)
     # type B through the edge pair
     ev(0, 5000); ev(1, 5000 + 1280)           # counts
-    ev(0, 9000); ev(1, 9000 + 1099)           # too short
-    ev(0, 12000); ev(1, 12000 + 1600)         # counts (upper limit)
-    ev(0, 15000); ev(1, 15000 + 1601)         # too long
+    ev(0, 9000); ev(1, 9000 + 1239)           # too short
+    ev(0, 12000); ev(1, 12000 + 1440)         # counts (upper limit)
+    ev(0, 15000); ev(1, 15000 + 1441)         # too long
     ev(0, 20000); ev(0, 20500); ev(1, 20500 + 1300)   # second fall replaces the first: counts once
     ev(1, 30000)                              # rising edge without a falling edge before: no count
-    ev(0, 65000); ev(1, (65000 + 1200) & 0xFFFF)      # time counter wraps: dt = 1200, counts
+    ev(0, 65000); ev(1, (65000 + 1300) & 0xFFFF)      # time counter wraps: dt = 1300, counts
     # same cycle: a long low period ends together with a matching edge pair: one count
     ev(0, 40000)
     low(1300)
