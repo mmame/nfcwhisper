@@ -55,10 +55,10 @@ If a portable copy is ever needed: File > Export in EasyEDA Pro writes an `.epro
 | Path | Content |
 |---|---|
 | `NFCwhisper.eprj2` | the EasyEDA Pro project (schematic + PCB) |
-| `manufacturing/` | BOM (CSV) and a Gerber export of the **unrouted** placement (for reference only, not for ordering) |
+| `manufacturing/` | Gerber zip (4 layers + drills), BOM, CPL (JLCPCB format) and design rules of the routed board; not ordered yet |
 | `docs/design-notes.md` | design decisions, pin allocation, numbers and open points |
 | `docs/firmware-plan.md`, `docs/gateware-spec.md` | analysis against the Proxmark3 approach, gateware/firmware plan |
-| `docs/img/` | screenshots of the schematic pages and the PCB |
+| `docs/img/` | screenshots of the schematic pages, the PCB (3D and top view) and the logo (`logo.svg`) |
 | `tools/layout/` | schematic layout helper (placement of symbols, named wires, GND symbols) + one spec per page |
 | `tools/placement/` | PCB placement optimiser (`place.py`) and the final result |
 | `tools/coil/` | coil model (Neumann integral), generator for the spiral geometry |
@@ -73,7 +73,7 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
 
 | Part | LCSC | JLCPCB class | Remark |
 |---|---|---|---|
-| AGM AG10KL144 (10K LUT, 23 multipliers, 2 PLLs, LQFP-144) | C133763 | listed by JLCPCB as C9900008472: out of stock, assembly unclear | SRAM FPGA: 1.2 V core, 2.5 V PLL, 3.3 V I/O; bitstream loaded by the RP2040 at power-up (passive serial), JTAG header, Supra tool chain (see docs/mcu-fpga-options.md) |
+| AGM AG10KL144 (10K LUT, 23 multipliers, 2 PLLs, LQFP-144) | C133763 | listed by JLCPCB as C9900008472: out of stock, assembly unclear | SRAM FPGA: 1.2 V core, 2.5 V PLL, 3.3 V I/O; bitstream loaded by the RP2040 at power-up (passive serial), no JTAG header, Supra tool chain (see docs/mcu-fpga-options.md) |
 | RP2040 | C2040 | Extended | |
 | W25Q16JVSSIQ | C131025 | Extended | QSPI flash |
 | MS9280 ADC | C1509021 | see note | 10 bit, max. **35 MSPS** (datasheet V1.3), parallel |
