@@ -57,6 +57,32 @@ RP2040 GPIOs in use for analog control: GPIO0/1 (gain select), GPIO29 (RSSI); fo
 * The Proxmark3 raw path, relay and CD4066 mux were deliberately left out: the firmware sniff modes that were read use only
   the peak-detected path.
 
+### Datasheet findings for the analog chain (read 2026-11-15)
+
+* **MS9280 V1.3** (pin diagram, pin table, table 1, electrical data): the schematic matches the *mid-scale, 1 V* row of table 1 (MODE pin 23, REFTS pin 21 and REFBS pin 25 on AVDD/2 = `VMID`; REFSENSE pin 18 shorted to VREF pin 26;
+  CLAMP pin 19 low, STBY pin 17 and THREE_STATE pin 16 low). CLAMPIN (pin 20, "clamp voltage setting") is left open; the datasheet does not say what to do with it when CLAMP is low, tying it to `VMID` or GND would be safe.
+  A 2 V span in the same mid-scale mode needs only REFSENSE on GND instead of VREF. **Effective resolution is much lower than 10 bit:** with a 2 V span (0.5..2.5 V, external reference, 35 MHz) the datasheet gives SNR 47.8..49 dB,
+  SINAD 46.5..49 dB, ENOB 7.7..7.8 bit, THD -62 dB typ. At the 1 V span used here the noise floor stays about the same in volts, so expect roughly 1 bit less (my estimate, about 6.8 bit); the programmable gain compensates by scaling the signal to full scale.
+  AIN leakage is 43 uA typ (10 ohm series resistor: 0.4 mV), input capacitance 1 pF, pipeline latency 3 clocks, clock high/low at least 10 ns each. Reference decoupling in the datasheet: 0.1 uF on REFTF and REFBF, 10 uF || 0.1 uF between them, 0.1 uF + 1 uF on VREF (the board uses 1 uF instead of 0.1 uF, fine).
+* **COS2353SR** (family datasheet COS1353/2353/4353 Rev 1.0): unity gain stable, GBW 50 MHz, slew 38 V/us, rail-to-rail in and out, 8 nV/rtHz at 1 kHz, 2.5..5.5 V. Application notes: more than about 100 pF at G = +1 needs an isolation resistor at the output
+  (start with 1 k and check the response on the bench; the buffer is the most sensitive configuration). Parasitic capacitance at the inverting input reduces the phase margin: a small capacitor across the feedback resistor, a higher gain or smaller resistor values help.
+  Consequences here: U7B (VMID buffer, G = +1) drives `C41` 1 uF directly; U7A feeds the gain network through the 74HC4052, whose common pin adds capacitance to the inverting input at 5 kohm source impedance. Both need a bench check of the step response.
+
+### Schematic changes for the analog review (page 4, prepared 2026-11-15, **not yet in the PCB**)
+
+* `R53` (0 ohm, 0402, C17168) between the new net `VMID_BUF` and `VMID`: pins 6 and 7 of the VMID buffer (U7B) now sit on `VMID_BUF`, all VMID loads (C41, ADC REFTS/REFBS/MODE, bias dividers, comparator) stay on `VMID` behind `R53`.
+  With 0 ohm nothing changes electrically; a 10..47 ohm resistor isolates the 1 uF `C41` from the buffer if the bench shows ringing (COS2353SR datasheet: G = +1 with more than about 100 pF).
+* `C58` (3.3 pF, C1565, **not in the BOM**, i.e. do not place) across the gain network (`OPA_OUT` to `OPA_INN`): optional compensation of the capacitance at the inverting input (74HC4052). Fit only if the step response rings; a smaller value (1 pF) suits the x11 setting better (100 k feedback).
+* MS9280 pin 20 (CLAMPIN) tied to `VMID` (the pin is a high impedance input, CLAMP is low).
+* Importing these into the routed PCB needs: tie pin 20 to pin 21 (VMID) with a short track, split the VMID net at U7B pins 6/7 with `R53`, place `R53` and (optionally) `C58`.
+
+### MS9945 (CCD analog front end) as an ADC replacement: not recommended
+
+MS9945 V1.3: CDS + VGA 5.3..41.1 dB (10 bit, 0.035 dB/step) + dark pixel clamp + 12 bit ADC, 40 MSPS, 2 V full scale, DNL +-0.5 LSB, total output noise 1.2 LSB rms (about 0.6 mV rms), 3 V, 140 mW,
+QFN32, serial 3-wire control, 1 ms power-up calibration, needs SHP/SHD/DATACLK/CLPOB/PBLK timing. Versus the MS9280 (SNR 48 dB at 2 V) it is roughly 13 dB better at full scale and about 19 dB better input referred (my estimate).
+It was designed for CCD signals: the output is the difference of two samples (SHD minus SHP), which for a continuous envelope acts like a differentiator (about -14 dB for 847.5 kHz at one sample spacing) and defeats the gain; the clamp loops need pixel timing. A different package, five extra timing signals and a new layout near the ADC come on top.
+A plain 12 bit pipeline ADC would be the cleaner upgrade if the bench shows that the ADC noise limits the range (the Schottky detector dead zone of about 0.2 to 0.3 V probably limits earlier).
+
 ## Coil
 
 Model: Neumann integral for straight segments (`tools/coil/coil.py`), strip GMD, no parasitics.

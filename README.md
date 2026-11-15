@@ -88,7 +88,7 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
   (10 % ASK, BPSK subcarrier) with this ADC and coil. Expect to tune.
 * **Coil.** The estimate (~2.9 uH, 0.98 ohm DC) comes from a simple Neumann-integral model without parasitics or the feed
   crossing. With 47 pF the tank would be at 13.56 MHz without parasitics; with typical 10 to 15 pF of parasitics a smaller
-  C43 (33 to 39 pF) may be needed. The schematic now uses C43 15 pF + C44 3.3 pF (about 47 pF with parasitics, see `docs/card-emulation.md`, antenna tuning budget); measure the coil before assembly. Tune with C43/C44 and R22 (DNP). The U.FL port was removed.
+  C43 (33 to 39 pF) may be needed. The schematic now uses C43 15 pF + C44 3.3 pF (about 37 to 41 pF with parasitics, i.e. about 15 MHz unloaded, see `docs/card-emulation.md`, antenna tuning budget); measure the coil before assembly. Tune with C43/C44 and R22 (DNP). The U.FL port was removed.
 * **A passive coil near a reader loads and detunes the field.** Footprints for a damping resistor (R22, DNP) exist.
 * **The coil is one component** (`ANT_PCB_COIL_4T`, designator AE1, in the project library: spiral copper inside the footprint, pad 1 = ANT_P at the outer
   start, pad 2 = GND at the inner end; both pads are tented, not in the BOM). The copper of a footprint has no net, so EasyEDA reports clearance errors where it meets
