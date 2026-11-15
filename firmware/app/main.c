@@ -202,7 +202,7 @@ int main(void)
     gpio_init(PIN_IRQ); gpio_set_dir(PIN_IRQ, GPIO_IN);
     gpio_init(PIN_LED); gpio_set_dir(PIN_LED, GPIO_OUT);
     adc_init(); adc_gpio_init(PIN_RSSI);
-    if (!fpga_configure(fpga_rbf, fpga_rbf_len)) { printf("# FPGA configuration failed (nSTATUS / CONF_DONE)\n"); }
+    if (!fpga_configure(fpga_rbf, fpga_rbf_len)) { printf("# FPGA configuration failed: %s\n", fpga_config_last_error()); }
     fpga_init();
     agc_init(&agc);
     emu_ops_t eo = { em_hw_tx, em_hw_cmd, em_host_apdu, em_now, NULL };
