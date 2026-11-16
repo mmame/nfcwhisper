@@ -11,7 +11,7 @@ Inspired by the analog HF receive path of the classic Proxmark3, but with a diff
 ![Signal path](docs/img/block_diagram.png)
 
 **Status: work in progress, first prototype files exported (nothing built or measured yet).** The schematic (6 pages) is complete, the 4-layer PCB is placed and routed and
-the EasyEDA DRC is clean (2026-11-15); Gerbers, BOM and CPL were exported but **not ordered**. The FPGA gateware (sniffer for type A and B, card emulation for type A) is simulated and routed in AGM Supra but
+the EasyEDA DRC is clean (2026-11-16); Gerbers, BOM and CPL were exported but **not ordered**. The FPGA gateware (sniffer for type A and B, card emulation for type A) is simulated and routed in AGM Supra but
 never ran on hardware; the RP2040 firmware is written and partly unit-tested on the PC, but was never built with the Pico SDK. Every analog value is a first guess that needs the bench.
 
 | Area | State |
