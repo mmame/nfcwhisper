@@ -236,3 +236,20 @@ An external input suggested measuring the reader carrier against a local clock (
 exaggeration (our stress test, a crystal oscillator is typically 10 to 50 ppm, ISO 14443 allows +/-7 kHz = 500 ppm on the reader carrier), and the detector architecture has no carrier in its samples, so a
 Costas loop on the carrier is not applicable. A digital frequency estimate (count the carrier against the local clock over milliseconds, skip the type A pauses) would be feasible (resolution 1/(f_local * T): about 10 ppm
 with 100 MHz and 1 ms, 74 ppm with 13.56 MHz and 1 ms) but is not needed: differential detection of the BPSK ETUs removes the problem without any hardware and tolerates at least 5000 ppm in the model.
+
+### 8.9 ADC at 2 x 13.56 MS/s with averaging (2026-11-16, `model/os2x_test.py`)
+
+Detector chain with the MS9280 noise from the datasheet (SNR 48 dB at 2 V, about 2.9 LSB at the 1 V span used here, assumption: same noise in volts); the analog noise is held for both samples (conservative), the ADC noise is independent per sample. Mean of 8 seeds, gain x4.3.
+
+| m | type A tick match % 1x / 2x / 3x | type B BER % 1x / 2x / 3x |
+|---|---|---|
+| 0.05 % | - | 45.1 / 37.0 / 21.0 |
+| 0.1 % | - | 28.4 / 0.3 / 0.0 |
+| 0.3 % | 42.5 / 43.9 / 46.4 | 0 / 0 / 0 |
+| 0.5 % | 50.0 / 59.5 / 72.3 | 0 / 0 / 0 |
+| 1 % | 91.3 / 98.4 / 100 | 0 / 0 / 0 |
+| 2 % and more | 100 | 0 |
+
+With the optimistic 0.7 LSB of `rfsim.adc_chain` the gain is much smaller (type A at 0.3 %: 65.6 / 70.3 / 73.1). So the gain is real but limited to weak tags (0.1 .. 1 % modulation) and depends on how much of the noise is ADC noise
+(not analog noise of the detector and the op-amp). 3x (40.7 MS/s) is above the 35 MS/s of the MS9280 and only listed for comparison. Implemented as ctrl bit 7, see `gateware/README.md`. To be verified on the bench.
+

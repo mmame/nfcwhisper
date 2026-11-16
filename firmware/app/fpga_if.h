@@ -24,6 +24,7 @@ enum {
     /* protocol detection (detection only, gateware/rtl/proto_detect.v); the counters are cleared by a re-arm */
     REG_PD_FLAGS  = 11,  /* bit0 type A seen, bit1 type B seen, bit2 latest evidence was type B, bit3 any evidence, bits5:4 state: 0 unknown, 1 type A, 2 type B (type of the last reader frame) */
     REG_PD_A      = 12,  /* type A evidence count: short reader pauses (saturates at 255) */
+    REG_OS3       = 14,  /* bit0: with CTRL_OS2 sample at 40.68 MS/s and average three samples (experimental, 16 % above the 35 MS/s of the datasheet) instead of 27.12 MS/s and two */
     REG_PD_B      = 13,  /* type B evidence count: reader start/end of frame, long low level of 10..11 etu (saturates at 255) */
     /* card emulation (type A tag), gateware/rtl/emu_core.v */
     REG_EM_CTRL   = 16,  /* bit0 enable, bit1 7 byte UID, bit2 monitor (also forward the frames handled in hardware) */
@@ -45,6 +46,7 @@ enum {
 #define CTRL_REARM  0x08
 #define CTRL_DUAL   0x10   /* type A and B words in one stream, separated by marker words 0xF000 / 0xF001 */
 #define CTRL_DETUNE 0x40   /* pin detune_sw high: switched tuning capacitor connected (emulation tuning); the gateware also sets the pin while the card emulation is enabled */
+#define CTRL_OS2    0x80   /* ADC clock 27.12 MHz, two samples averaged per detector sample (about 3 dB less ADC noise); re-arm after changing it */
 #define CTRL_AUTO   0x20   /* dual mode only: switch off the tag side of the protocol that is not on the air (type of the last reader frame, REG_PD_FLAGS bits 5:4) */
 
 void     fpga_init(void);

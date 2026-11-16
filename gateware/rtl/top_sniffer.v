@@ -4,7 +4,7 @@
 // Crossings: packer words -> FIFO: toggle on write + data held for 6 fast clocks; control bits (run, mode, margin, thresholds): 2 flip-flop synchronisers (quasi static);
 // re-arm: toggle; status bits (activity, clip count): 2 flip-flop synchronisers.
 // Card emulation (type A tag): emu_core drives `load_mod` (load modulation switch). Registers 16..31, see below. Not yet included: field clock input, timestamps for type A, type B tag phase tracking.
-// Registers (SPI): 0 ctrl {bit6 detune (pin `detune_sw` high: the switched tuning capacitor C76 is connected, emulation tuning; also high while the card emulation is enabled), bit5 auto (dual mode: the tag side of the protocol that is not on the air is switched off, see proto_detect.v state), bit4 dual (type A and B words in one stream, see stream_mux.v), bit3 re-arm (self clearing, restarts the detectors), bit2 flush (self clearing), bit1 run, bit0 mode: 0 = A, 1 = B (ignored in dual mode)}   1 margin (default 4)
+// Registers (SPI): 0 ctrl {bit7 os2 (ADC clock 27.12 MHz, or 40.68 MHz with register 14 bit 0, two or three samples averaged per detector sample, 3 dB less ADC noise; re-arm after changing it), bit6 detune (pin `detune_sw` high: the switched tuning capacitor C76 is connected, emulation tuning; also high while the card emulation is enabled), bit5 auto (dual mode: the tag side of the protocol that is not on the air is switched off, see proto_detect.v state), bit4 dual (type A and B words in one stream, see stream_mux.v), bit3 re-arm (self clearing, restarts the detectors), bit2 flush (self clearing), bit1 run, bit0 mode: 0 = A, 1 = B (ignored in dual mode)}   1 margin (default 4)
 //   2 FIFO level [7:0]   3 {overflow, 6'b0, level[8]}   4 id = 0xA5   5 drop_on (x4 -> 10 bit, default 32)
 //   6 drop_off (x4, default 16)   7 irq level (fixed 32 words, reads 32)   8 gateware version
 //   9 {dual queue overflow, seq, activity}   10 clip count (0..15) of the last 8192-sample interval (inputs for the gain control in the RP2040)
@@ -30,8 +30,7 @@ module top_sniffer (
     output wire       load_mod,    // card emulation: load modulation switch (high = load on)
     output wire       detune_sw    // switched tuning capacitor of the antenna (high = connected); low while the FPGA is unconfigured (pull-down on the board)
 );
-    localparam VERSION = 8'h08;
-    assign adc_clk = clk;
+    localparam VERSION = 8'h09;
 
     // ---------------------------------------------------------------- clocks and resets
     reg [3:0] rstc = 4'd0;
@@ -45,11 +44,10 @@ module top_sniffer (
     always @(posedge clk_f) rsf <= {rsf[0], rst_p | ~pll_lock};
     wire rst_f = rsf[1];                                     // reset of the fast domain
 
-    reg [9:0] s;
-    always @(posedge clk) s <= adc_d;
 
     // ---------------------------------------------------------------- fast domain: register file, FIFO, SPI
     reg [7:0] r_ctrl = 8'h00, r_margin = 8'd4, r_on = 8'd32, r_off = 8'd16;
+    reg r_os3 = 1'b0;                                 // register 14 bit 0: with os2, three samples at 40.68 MS/s instead of two at 27.12 MS/s
     reg [2:0] r_em = 3'd0; reg [7:0] r_atqa0 = 8'h04, r_atqa1 = 8'h00, r_sak = 8'h20, r_adj = 8'd0;
     reg [55:0] r_uid = 56'h0000_0000_0000_00; reg [7:0] em_st_f1, em_st_f2;
     reg txw_t = 1'b0, txc_t = 1'b0, cmd_t = 1'b0; reg [7:0] txw_d, txc_d, cmd_d;     // pulses to the slow domain: toggle plus data held
@@ -72,7 +70,7 @@ module top_sniffer (
         pag1 <= pd_ag; pag2 <= pag1; pbg1 <= pd_bg; pbg2 <= pbg1; pfl1 <= {pd_lb, pd_sb, pd_sa}; pfl2 <= pfl1; pst1 <= pd_st; pst2 <= pst1;
     end
     always @(*) case (rg_ra)
-        6'd0: rg_rd = {1'b0, r_ctrl[6:4], 2'b0, r_ctrl[1:0]};
+        6'd0: rg_rd = {r_ctrl[7:4], 2'b0, r_ctrl[1:0]};
         6'd1: rg_rd = r_margin;
         6'd2: rg_rd = level[7:0];
         6'd3: rg_rd = {f_ovf, 5'b0, level[9:8]};
@@ -86,6 +84,7 @@ module top_sniffer (
         6'd11: rg_rd = {2'b0, pst2, |pfl2[1:0], pfl2[2], pfl2[1], pfl2[0]};
         6'd12: rg_rd = g2b(pag2);
         6'd13: rg_rd = g2b(pbg2);
+        6'd14: rg_rd = {7'b0, r_os3};
         6'd16: rg_rd = {5'b0, r_em};
         6'd17: rg_rd = r_atqa0;
         6'd18: rg_rd = r_atqa1;
@@ -110,6 +109,7 @@ module top_sniffer (
             6'd1: r_margin <= rg_wd;
             6'd5: r_on <= rg_wd;
             6'd6: r_off <= rg_wd;
+            6'd14: r_os3 <= rg_wd[0];
             6'd16: r_em <= rg_wd[2:0];
             6'd17: r_atqa0 <= rg_wd;
             6'd18: r_atqa1 <= rg_wd;
@@ -146,6 +146,34 @@ module top_sniffer (
                      .fifo_rd(f_rd), .fifo_dout(f_dout), .fifo_empty(f_empty),
                      .reg_wr(rg_wr), .reg_waddr(rg_wa), .reg_wdata(rg_wd), .reg_raddr(rg_ra), .reg_rdata(rg_rd));
     assign irq = |level[9:5];                                // FIFO holds at least 32 words
+
+    // ADC clock and sample path. Normal: adc_clk = clk (13.56 MHz), one sample per detector clock. Oversampling (ctrl bit 7, `os2`): adc_clk = 27.12 MHz (clk_f / 3, rising edges at phase 0 and 3 of a
+    // 6 phase counter, high for one fast clock = 12 ns, low for two = 25 ns, the MS9280 needs at least 10 ns each), two samples are averaged to one sample per detector clock (model: model/os2x_test.py).
+    // The phase counter is aligned to clk once (a fixed phase for the whole run, the PLL keeps the 6:1 relation), each sample is taken two fast clocks (25 ns) after the edge that launched it
+    // (the ADC output delay is below that), the average changes at a fast clock edge 2 or 4 clocks away from the clk edge that takes it over. Switch the bit and then re-arm (the clock mux may glitch once).
+    // x3 (experimental, register 14 bit 0 with ctrl bit 7): adc_clk = 40.68 MHz (clk_f / 2, 50 %, 12.3 ns each phase; 16 % above the 35 MS/s of the datasheet, ENOB at that rate unknown), launch edges at phase 0, 2, 4,
+    // three samples are summed and scaled by 683/2048 (about 1/3).
+    reg  [2:0] ph = 3'd0, cq = 3'b000; reg ph_sync = 1'b0, clk27 = 1'b0, clk40 = 1'b0;
+    reg  [9:0] cap_a, cap_b; reg [11:0] av;
+    always @(posedge clk_f) begin
+        cq <= {cq[1:0], clk};
+        if (!ph_sync && cq[1] && !cq[2]) begin ph <= 3'd0; ph_sync <= 1'b1; end
+        else ph <= (ph == 3'd5) ? 3'd0 : ph + 3'd1;
+        clk27 <= (ph == 3'd5) || (ph == 3'd2);
+        clk40 <= ph[0];
+        if (ph == 3'd1) cap_a <= adc_d;
+        if (ph == 3'd3) cap_b <= adc_d;
+        if (ph == 3'd4 && !r_os3) av <= {2'b0, cap_a} + {2'b0, adc_d};
+        if (ph == 3'd5 &&  r_os3) av <= {2'b0, cap_a} + {2'b0, cap_b} + {2'b0, adc_d};
+    end
+    wire os2_f = r_ctrl[7];
+    assign adc_clk = os2_f ? (r_os3 ? clk40 : clk27) : clk;
+    reg [1:0] os2_s = 2'b00, os3_s = 2'b00;
+    always @(posedge clk) begin os2_s <= {os2_s[0], os2_f}; os3_s <= {os3_s[0], r_os3}; end
+    wire [11:0] av_r = av + 12'd1;                           // rounded average of two samples
+    wire [20:0] av3  = av * 10'd683 + 21'd1024;               // sum of three samples / 3, rounded (3069 * 683 + 1024 < 2^21)
+    reg [9:0] s;
+    always @(posedge clk) s <= os2_s[1] ? (os3_s[1] ? av3[20:11] : av_r[10:1]) : adc_d;
 
     // ---------------------------------------------------------------- slow domain: synchronised controls and the detectors
     reg [1:0] run_s = 2'b00, mode_s = 2'b00, dual_s = 2'b00, auto_s = 2'b00; reg [2:0] rearm_s = 3'b000;

@@ -217,3 +217,14 @@ Tests (`sim/`): `tb_top_dual.v` with `-DDUAL_MIX -DNSAMP=28397 -DNE=16 -DNT=13` 
 Output `detune_sw` on pin 127 (`gateware/supra/top_sniffer.ve`) drives the switched tuning capacitor of the antenna (schematic page 6, `docs/card-emulation.md`): high = connected. It is `ctrl[6] | r_em[0]` (control register bit 6, or the card emulation is enabled), a static output without synchroniser;
 low after reset and while the FPGA is unconfigured (the gates are held low by R56). Test `sim/tb_detune.v`: low after reset, high with ctrl bit 6, high with the emulation enabled, low again afterwards, 0 errors. Register 0 reads back `{1'b0, bit6, bit5, bit4, 2'b0, run, mode}`.
 Version 8 also changes nothing else; all earlier tests pass. Supra: 3412 of 10960 LUTs (31 %), 1717 registers, Fmax 41 to 45 MHz at 13.57 MHz, 102 to 106 MHz in the 81 MHz domain; bitstreams of version 8 in `bitstream/`.
+
+## ADC oversampling x2 (2026-11-16, gateware version 9)
+
+Control bit 7 (`os2`) of register 0 switches the ADC clock (FPGA pin 34, net `ADC_CLK`, checked against the PCB: U5.34 - U6.15, no part in between) from 13.56 MHz to 27.12 MHz (`clk_f / 3`, rising edges at phase 0 and 3 of a 6 phase counter, high 12 ns,
+low 25 ns; the MS9280 needs at least 10 ns each, maximum 35 MS/s). Two consecutive samples are averaged (rounded, 10 bit) to one sample per detector clock, so the detectors and all their time windows are unchanged. The phase counter is aligned to `clk` once after
+configuration; every sample is taken 25 ns after the edge that launched it; the average changes 2 or 4 fast clocks away from the `clk` edge that takes it over. After changing the bit, re-arm (the clock mux may glitch once). Default off (pin 34 = `clk` as before).
+Expected gain about 3 dB of ADC noise (`docs/firmware-plan.md` 8.9). Test `sim/tb_os2.v`: 200 edges of `adc_clk` per 100 `clk`, the detector sample advances by exactly 2 per clock for an ADC counter (no sample lost or repeated), 100 edges again after clearing the bit.
+Experimental x3: register 14 bit 0 (`REG_OS3`) together with ctrl bit 7: `adc_clk` = 40.68 MHz (`clk_f / 2`, 50 %, 12.3 ns each phase), launch edges at phase 0, 2, 4, three samples (taken 25 ns after their launch edges) summed and scaled by 683/2048. 40.68 MS/s is 16 % above the 35 MS/s of the MS9280 datasheet:
+the ENOB at that rate is unknown and may eat the gain (model: 4.8 dB instead of 3 dB over 1x, `docs/firmware-plan.md` 8.9); bench experiment only. `tb_os2.v` also checks it (300 edges per 100 clk, `s` advances by 3 per clock).
+All earlier tests pass unchanged. Supra: 3639 of 10960 LUTs (33 %), 1756 registers, Fmax 39 to 43 MHz at 13.57 MHz, 93 to 94 MHz in the 81 MHz domain (the x3 scaling costs about 260 LUTs). Firmware: command `o` toggles x2 (`CTRL_OS2 0x80`, re-arm), `x` toggles x3 (`REG_OS3`); not tried on hardware.
+

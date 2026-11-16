@@ -30,10 +30,10 @@ static a_dec_t adec;
 static b_dec_t bdec;
 static dual_t dual;
 static agc_t agc;
-static bool agc_on = true, mode_b = false, mode_dual = false, mode_auto = false, tune_sw = false, running = false;
+static bool agc_on = true, mode_b = false, mode_dual = false, mode_auto = false, tune_sw = false, os2 = false, os3 = false, running = false;
 static uint8_t gain_idx = 0;
 /* control register value without the pulse bits: mode, dual, auto, run and the manual tuning switch (the card emulation switches the tuning capacitor on by itself) */
-static uint8_t ctrl_base(void) { return (uint8_t)((mode_b ? CTRL_MODE_B : 0) | (mode_dual ? CTRL_DUAL : 0) | (mode_auto ? CTRL_AUTO : 0) | (tune_sw ? CTRL_DETUNE : 0) | CTRL_RUN); }
+static uint8_t ctrl_base(void) { return (uint8_t)((mode_b ? CTRL_MODE_B : 0) | (mode_dual ? CTRL_DUAL : 0) | (mode_auto ? CTRL_AUTO : 0) | (tune_sw ? CTRL_DETUNE : 0) | (os2 ? CTRL_OS2 : 0) | CTRL_RUN); }
 static emu_t emu; static bool emu_on = false, field_on = false;
 #define FIELD_ON_ADC  120     /* RSSI (12 bit) above which a reader field counts as present; placeholder, to be calibrated on hardware */
 #define FIELD_OFF_ADC  60
@@ -192,6 +192,8 @@ static void console(void)
     else if (c == 'd') start(false, true, false);                             /* dual: type A and B at the same time */
     else if (c == 'D') start(false, true, true);                              /* dual with automatic choice of the tag side (mode E in the status line) */
     else if (c == 'T') { tune_sw = !tune_sw; if (running) fpga_reg_write(REG_CTRL, ctrl_base()); else if (tune_sw) fpga_reg_write(REG_CTRL, CTRL_DETUNE); else fpga_reg_write(REG_CTRL, 0); }   /* switched tuning capacitor on/off (bench) */
+    else if (c == 'o') { os2 = !os2; printf("# oversampling x2 %s\n", os2 ? "on" : "off"); if (running) { fpga_reg_write(REG_CTRL, ctrl_base()); fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_REARM); } }   /* ADC at 27.12 MHz, pairs averaged */
+    else if (c == 'x') { os3 = !os3; fpga_reg_write(REG_OS3, os3 ? 1 : 0); printf("# oversampling x3 (40.68 MS/s, experimental) %s, needs 'o' on; re-arm follows\n", os3 ? "on" : "off"); if (running) fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_REARM); }
     else if (c == 's') { running = false; fpga_reg_write(REG_CTRL, 0); a_flush(&adec); b_flush(&bdec); }
     else if (c >= '0' && c <= '3') { agc_on = false; set_gain((uint8_t)(c - '0')); if (running) apply_gain_change(); }
     else if (c == 'g') { agc_on = true; agc_init(&agc); }
