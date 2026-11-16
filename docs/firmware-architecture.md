@@ -43,9 +43,8 @@ These vectors have no noise on the word level beyond what the models produce, no
 
 ## Open problems
 
-1. **SPI throughput in type A mode (solved in the gateware, DMA still to do).** The type A stream is at most 121 k words/s (7 windows per word) during activity and almost nothing in idle periods (idle suppression).
-   The SPI logic of the FPGA now runs from the 108.48 MHz PLL clock, SCK up to about 12 MHz: 8 MHz = 500 k words/s, four times the peak rate. The blocking SDK calls in `fpga_if.c` are still too slow
-   at that rate (about 2 us per word without DMA): a DMA read in bursts is needed. The register 7 / IRQ level is fixed at 32 words. Details and the timing margin of the fast domain: `gateware/README.md`.
+1. **SPI throughput in type A mode (solved in the gateware, DMA implemented 2026-11-16, not run on hardware).** The type A stream is at most 121 k words/s (7 windows per word) during activity and almost nothing in idle periods (idle suppression).
+   The SPI logic of the FPGA now runs from the 108.48 MHz PLL clock, SCK up to about 12 MHz: 8 MHz = 500 k words/s, four times the peak rate. The per-word blocking SDK calls were too slow at that rate (about 2 us per word); `fpga_fifo_begin()` / `fpga_fifo_end()` in `fpga_if.c` now read a burst of up to 256 words with two DMA channels (TX sends zeros, RX fills the buffer, back to back at 8 MHz) and the main loop decodes the previous burst while the next one runs (two buffers; no other SPI access while a burst is open). Compiled, not run on hardware. The register 7 / IRQ level is fixed at 32 words. Details and the timing margin of the fast domain: `gateware/README.md`.
 2. **Time base:** type A has none, type B restarts at 0 when the detectors are re-armed (gain change); the firmware has to add an epoch offset. A common time base would help to correlate A and B or to log.
 3. **FPGA loading:** the passive serial sequence and the MSEL setting (000) follow the Cyclone III handbook and are not confirmed by an AGM table (support: the MegaPill board uses 010 for AS mode, the AG10K guide confirms that PS mode exists); the bitstream (335064 bytes, uncompressed, about 16 % of the 2 MB flash) is linked into the firmware.
 4. **USB:** only a text console is sketched; a binary protocol with frame records, config commands and a PCAP/Wireshark export are still to be defined.

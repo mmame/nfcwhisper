@@ -53,7 +53,9 @@ void     fpga_init(void);
 void     fpga_reg_write(uint8_t addr, uint8_t value);
 uint8_t  fpga_reg_read(uint8_t addr);
 unsigned fpga_fifo_level(void);                              /* words in the FIFO (0..512) */
-unsigned fpga_fifo_read(uint16_t *buf, unsigned max_words);  /* reads min(level, max_words) words in one burst, returns the count */
+unsigned fpga_fifo_read(uint16_t *buf, unsigned max_words);  /* reads min(level, max_words) words in one DMA burst, returns the count (blocks until done) */
+unsigned fpga_fifo_begin(uint16_t *buf, unsigned max_words); /* starts the DMA burst and returns the count (0: nothing to read, no burst open); no other SPI access until fpga_fifo_end() */
+void     fpga_fifo_end(void);                                /* waits for the burst, releases chip select */
 void     fpga_emu_config(const uint8_t *uid, unsigned uid_len, uint16_t atqa, uint8_t sak);   /* UID of 4 or 7 bytes, then enables the emulation */
 void     fpga_emu_tx(const uint8_t *frame, unsigned len, bool append_crc);  /* answer buffer in one chip select (register writes can follow each other), then go */
 #endif

@@ -32,6 +32,7 @@ static dual_t dual;
 static agc_t agc;
 static bool agc_on = true, mode_b = false, mode_dual = false, mode_auto = false, tune_sw = false, os2 = false, os3 = false, running = false;
 static uint8_t gain_idx = 0;
+static unsigned pend_n = 0; static int pend_buf = 0;      /* words of the last DMA burst, decoded while the next burst runs (dropped by start() and stop) */
 /* control register value without the pulse bits: mode, dual, auto, run and the manual tuning switch (the card emulation switches the tuning capacitor on by itself) */
 static uint8_t ctrl_base(void) { return (uint8_t)((mode_b ? CTRL_MODE_B : 0) | (mode_dual ? CTRL_DUAL : 0) | (mode_auto ? CTRL_AUTO : 0) | (tune_sw ? CTRL_DETUNE : 0) | (os2 ? CTRL_OS2 : 0) | CTRL_RUN); }
 static emu_t emu; static bool emu_on = false, field_on = false;
@@ -82,7 +83,7 @@ static void agc_task(void)
 
 static void start(bool b, bool both, bool autoc)
 {
-    mode_b = b; mode_dual = both; mode_auto = both && autoc; running = true;
+    mode_b = b; mode_dual = both; mode_auto = both && autoc; running = true; pend_n = 0;
     a_init(&adec, on_frame, NULL); b_init(&bdec, on_frame, NULL); b_reset_time(&bdec); dual_init(&dual, &adec, &bdec);
     fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_FLUSH);
     printf("# running, mode %c, gain x%u.%u, AGC %s\n", both ? (mode_auto ? 'E' : 'D') : (b ? 'B' : 'A'), gain_x10[gain_idx] / 10, gain_x10[gain_idx] % 10, agc_on ? "on" : "off");
@@ -194,7 +195,7 @@ static void console(void)
     else if (c == 'T') { tune_sw = !tune_sw; if (running) fpga_reg_write(REG_CTRL, ctrl_base()); else if (tune_sw) fpga_reg_write(REG_CTRL, CTRL_DETUNE); else fpga_reg_write(REG_CTRL, 0); }   /* switched tuning capacitor on/off (bench) */
     else if (c == 'o') { os2 = !os2; printf("# oversampling x2 %s\n", os2 ? "on" : "off"); if (running) { fpga_reg_write(REG_CTRL, ctrl_base()); fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_REARM); } }   /* ADC at 27.12 MHz, pairs averaged */
     else if (c == 'x') { os3 = !os3; fpga_reg_write(REG_OS3, os3 ? 1 : 0); printf("# oversampling x3 (40.68 MS/s, experimental) %s, needs 'o' on; re-arm follows\n", os3 ? "on" : "off"); if (running) fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_REARM); }
-    else if (c == 's') { running = false; fpga_reg_write(REG_CTRL, 0); a_flush(&adec); b_flush(&bdec); }
+    else if (c == 's') { running = false; pend_n = 0; fpga_reg_write(REG_CTRL, 0); a_flush(&adec); b_flush(&bdec); }
     else if (c >= '0' && c <= '3') { agc_on = false; set_gain((uint8_t)(c - '0')); if (running) apply_gain_change(); }
     else if (c == 'g') { agc_on = true; agc_init(&agc); }
     else if (c == '?') printf("# id=%02x version=%02x level=%u clip=%u mon=%02x gain idx %u agc %d proto flags %x state %u A %u B %u\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION),
@@ -217,15 +218,20 @@ int main(void)
     emu_ops_t eo = { em_hw_tx, em_hw_cmd, em_host_apdu, em_now, NULL };
     emu_init(&emu, &eo, 8, 10);                       /* FWI 8 (77 ms), WTX multiplier 10 */
     printf("# NFCwhisper sketch: FPGA id %02x version %02x\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION));
-    static uint16_t words[256];
+    static uint16_t words[2][256];
+    int fill = 0;
     for (;;) {
         console();
         if (emu_on) { emu_field_task(); emu_drain(); emu_poll(&emu); continue; }
         agc_task();
-        if (running && (gpio_get(PIN_IRQ) || fpga_fifo_level() > 0)) {                 /* TODO: sleep until the IRQ edge; drain faster than the FIFO fills (type A: 106 k words/s) */
-            unsigned n = fpga_fifo_read(words, 256);
-            gpio_put(PIN_LED, !gpio_get(PIN_LED));
-            for (unsigned i = 0; i < n; i++) { if (mode_dual) dual_feed_word(&dual, words[i]); else if (mode_b) b_feed_word(&bdec, words[i]); else a_feed_word(&adec, words[i]); }
-        }
+        if (running) {
+            unsigned n = fpga_fifo_begin(words[fill], 256);          /* reads the FIFO level, then one DMA burst at the full SPI rate (type A peaks at 106..121 k words/s) */
+            if (pend_n) {                                                                           /* decode the previous burst while this one runs */
+                const uint16_t *w = words[pend_buf];
+                for (unsigned i = 0; i < pend_n; i++) { if (mode_dual) dual_feed_word(&dual, w[i]); else if (mode_b) b_feed_word(&bdec, w[i]); else a_feed_word(&adec, w[i]); }
+                pend_n = 0;
+            }
+            if (n) { fpga_fifo_end(); gpio_put(PIN_LED, !gpio_get(PIN_LED)); pend_n = n; pend_buf = fill; fill ^= 1; }
+        } else pend_n = 0;
     }
 }
