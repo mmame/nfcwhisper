@@ -10,3 +10,4 @@ They are kept as a record; paths and document UUIDs are specific to the original
   `apply_placement.js` moves the PCB components accordingly (replace `__P__` with the JSON).
 * `coil/` - `coil.py` (inductance model), `gen_coil.py` (geometry), `coil2.json` (result).
 * `pcb/`, `schematic_blocks/` - earlier one-off build scripts.
+* `nfcwhisper/` - **host tools of the finished device** (not a build record): Python package and command line tool for the binary USB protocol (sniffing, PCAP export for Wireshark, card emulation), see its `README.md` and `docs/usb-protocol.md`.

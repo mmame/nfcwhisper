@@ -12,8 +12,13 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/fpga_rbf.c
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/rbf2c.py ${FPGA_RBF} ${CMAKE_CURRENT_BINARY_DIR}/fpga_rbf.c
     DEPENDS ${FPGA_RBF} ${CMAKE_CURRENT_LIST_DIR}/rbf2c.py)
-add_executable(rfid_sniffer main.c fpga_if.c fpga_config.c ${CMAKE_CURRENT_BINARY_DIR}/fpga_rbf.c ../proto/proto.c ../agc/agc.c ../emu/emu.c ../emu/isodep.c)
+add_executable(rfid_sniffer main.c fpga_if.c fpga_config.c ${CMAKE_CURRENT_BINARY_DIR}/fpga_rbf.c ../proto/proto.c ../agc/agc.c ../emu/emu.c ../emu/isodep.c ../usbproto/usbproto.c)
 target_link_libraries(rfid_sniffer pico_stdlib hardware_spi hardware_adc hardware_gpio hardware_dma)
+# USB identification (docs/usb-protocol.md): VID 0x2E8A (Raspberry Pi); the PID below is a PLACEHOLDER until the PID requested at https://github.com/raspberrypi/usb-pid is assigned
+set(NFCWHISPER_USB_VID 0x2E8A CACHE STRING "USB vendor ID")
+set(NFCWHISPER_USB_PID 0x117A CACHE STRING "USB product ID (placeholder, replace by the assigned PID)")
+target_compile_definitions(rfid_sniffer PRIVATE USBD_VID=${NFCWHISPER_USB_VID} USBD_PID=${NFCWHISPER_USB_PID} USBD_MANUFACTURER=\"NFCwhisper\" USBD_PRODUCT=\"NFCwhisper\"
+    PICO_STDIO_USB_DEFAULT_CRLF=0)          # binary protocol on the CDC port: no CR/LF translation
 pico_enable_stdio_usb(rfid_sniffer 1)
 pico_enable_stdio_uart(rfid_sniffer 0)
 pico_add_extra_outputs(rfid_sniffer)

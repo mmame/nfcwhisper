@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nfcwhisper"
+version = "0.1.0"
+description = "Host tools for the NFCwhisper ISO 14443 sniffer / card emulator (binary USB protocol, PCAP export)"
+requires-python = ">=3.8"
+dependencies = ["pyserial>=3.4"]
+license = { text = "GPL-3.0-or-later" }
+
+[project.scripts]
+nfcwhisper = "nfcwhisper.cli:main"
+
+[tool.setuptools]
+packages = ["nfcwhisper"]
