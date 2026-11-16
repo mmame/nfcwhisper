@@ -13,14 +13,14 @@ Passive ISO 14443 A/B sniffer and type A card emulator, open source hardware
 ## Short description (one paragraph)
 
 NFCwhisper is a 13.56 MHz analysis tool for ISO/IEC 14443 type A and B. It listens passively to the
-communication between a card and a reader and forwards the decoded bit streams of both sides to a PC over USB-C. It can also act as a
-type A card (load modulation, up to the APDU layer) so that an APDU handler on the PC can answer a real reader. The board never
+communication between a card and a reader and forwards the decoded frames of both sides to a PC over USB-C. The PC tools explain the frames (ISO 14443-3 and -4, type A and B)
+and reassemble them into named APDUs. The board can also act as a type A card (load modulation, up to the APDU layer) so that an APDU handler on the PC can answer a real reader. The board never
 generates an RF field and has no reader mode. The PCB itself is the card-sized antenna: a 4-turn spiral coil in ID-1 format.
 
 ## What it is for
 
 * Protocol research, debugging and interoperability work with **your own** cards and readers.
-* Capturing both directions of a transaction (reader and tag side) with timestamps.
+* Capturing both directions of a transaction (reader and tag side) with timestamps on one common time base, as PCAP for Wireshark or as decoded APDUs (command and status word named).
 * Prototyping type A card behaviour with the APDUs handled on the PC.
 * Use it only on communication you are authorised to analyse. The rules of your country apply.
 
@@ -30,12 +30,15 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 * **PCB coil:** 4-turn rectangular spiral in ID-1 card size, one footprint (`ANT_PCB_COIL_4T`), tuning with two 0402 capacitors.
 * **Analog front end:** diode envelope detector, COS2353SR op-amp stage (VMID buffer and gain), 74HC4052 gain select (x1, x2, x4.3, x11),
   RSSI tap, field comparator, separate filtered analog supply.
-* **10-bit ADC:** MS9280, 13.56 MS/s, parallel to the FPGA.
-* **FPGA:** AGM AG10KL144 (10K LUT, LQFP-144). The sniffer for type A and B and the type A card emulation take 3412 of 10960 LUTs (31 %) in AGM Supra.
+* **10-bit ADC:** MS9280, 13.56 MS/s, parallel to the FPGA. Optional oversampling: 27.12 MS/s with two samples averaged (about 3 dB less ADC noise in the model) and an
+  experimental 40.68 MS/s mode (above the 35 MS/s of the datasheet, effect on the real part unknown). The datasheet gives about 7.7 effective bits at a 2 V span.
+* **FPGA:** AGM AG10KL144 (10K LUT, LQFP-144). The sniffer for type A and B, the type A card emulation, the oversampling modes and the protocol detection take 3645 of 10960 LUTs (33 %) in AGM Supra.
   The RP2040 loads the bitstream at every power-up (passive serial, 335 kB, about 270 ms), so no configuration flash is needed.
-* **RP2040:** USB device, gain control, ISO-DEP card side, FPGA configuration and the SPI link to the FPGA.
+* **RP2040:** USB device, gain control (the two gain select lines are also readable by the FPGA), ISO-DEP card side, FPGA configuration and the SPI link to the FPGA (DMA bursts).
+* **USB protocol and host tools:** one USB CDC port with a binary protocol (no text console, `docs/usb-protocol.md`). The Python tool `nfcwhisper` sniffs (frames, `--annotate`, `--apdu`),
+  writes PCAP files for Wireshark and JSON lines, decodes recordings and emulates a card; `iso14443.py` / `apdu.py` name the ISO 14443 steps, the commands (ISO 7816-4, EMV, DESFire) and the status words.
 * **Card emulation (type A):** load modulator (two back-to-back 2N7002), frame delay and bit level in the gateware, ISO 14443-4 and APDUs over USB.
-* **Manufacturing friendly:** 4 layers, 0402 passives, mostly JLCPCB basic parts, BOM and CPL included.
+* **Manufacturing friendly:** 4 layers, 0402 passives, GND via stitching, mostly JLCPCB basic parts, BOM and CPL included.
 
 ## Block diagram
 
@@ -47,8 +50,8 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 |---|---|
 | Board size | 171.2 x 54 mm, 4 layers, corner radius 3.18 mm |
 | Carrier | 13.56 MHz, ISO/IEC 14443 type A (106 kbit/s) and B |
-| ADC | MS9280, 10 bit, 13.56 MS/s used (35 MS/s max) |
-| FPGA | AGM AG10KL144, 3412 of 10960 LUTs used (31 %), 1717 registers |
+| ADC | MS9280, 10 bit (about 7.7 effective bits per datasheet at 2 V), 13.56 MS/s, optional 27.12 MS/s averaging (35 MS/s max) |
+| FPGA | AGM AG10KL144, 3645 of 10960 LUTs used (33 %), 1766 registers |
 | MCU | RP2040 with W25Q16 QSPI flash |
 | Antenna | 4-turn PCB spiral, about 2.9 uH (model estimate), tuned with C43 6.8 pF (C44 not fitted) and a switched capacitor C76 |
 | Power | USB-C, 5 V; AMS1117 for 3.3 V, 1.2 V (FPGA core) and 2.5 V (PLL) |
@@ -62,6 +65,7 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 * Gerbers, BOM and CPL (JLCPCB format) are exported but **not ordered yet**.
 * The FPGA gateware is simulated bit-exactly against Python models and routed in AGM Supra, but never ran on hardware.
 * The RP2040 firmware is written and partly unit-tested on the PC, and builds with the Pico SDK 2.2 (not run on hardware).
+* The USB protocol and the Python host tools are written and tested against the C framing code and a simulated firmware (22 tests). They were **not** tried with a real device or with real recordings.
 * Every analog value (tuning, thresholds, detector time constant, gain) is a first guess. Expect to tune with a NanoVNA or LC meter and a real reader.
 
 ### Known risks and open points
@@ -70,6 +74,7 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 * **FPGA configuration mode:** the MSEL pins are strapped to 000 (passive serial). This follows the Cyclone III convention and is not confirmed by an AGM table.
 * **JLCPCB assembly of the AG10KL144** is unclear (out of stock or not assemblable). Check at the order.
 * **No debug header:** neither JTAG nor SWD is on the board. USB is the only link.
+* **USB product ID:** the PID `0x117A` (vendor ID 0x2E8A, Raspberry Pi) is a placeholder until the PID requested from Raspberry Pi is assigned.
 * **Type B (10 % ASK, BPSK):** best effort. It needs tuning with this ADC and coil.
 * USB-C orientation and the pad rotation of the ICs should be checked in the JLCPCB assembly preview.
 
@@ -100,5 +105,5 @@ Source, files and documentation: https://github.com/mmame/nfcwhisper (EasyEDA Pr
 
 ## Bill of materials and ordering
 
-`manufacturing/NFCwhisper_BOM.csv` (44 positions), `manufacturing/NFCwhisper_CPL.csv` (JLCPCB format), `manufacturing/NFCwhisper_Gerber.zip`.
+`manufacturing/NFCwhisper_BOM.csv` (44 positions, 149 placed parts), `manufacturing/NFCwhisper_CPL.csv` (JLCPCB format), `manufacturing/NFCwhisper_Gerber.zip`.
 Excluded from assembly: AE1 (the coil), C44, C58 and R22 (not fitted by design). See `manufacturing/README.md` for the order notes.
