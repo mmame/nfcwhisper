@@ -1,4 +1,6 @@
-# Sketch of the Pico SDK build (not tried: the SDK is not installed on the development PC).
+# Pico SDK build. Built without errors or warnings on 2026-11-16 (nothing run on hardware): Pico SDK 2.2 (the copy in the PlatformIO package framework-arduinopico), xPack arm-none-eabi-gcc 12.3.1, CMake + Ninja,
+# `cmake -S . -B <dir> -G Ninja -DPICO_BOARD=pico -DPICO_PLATFORM=rp2040 -DPICO_NO_PICOTOOL=1 -DCMAKE_BUILD_TYPE=Release` (PICO_SDK_PATH and PICO_TOOLCHAIN_PATH set; PICO_NO_PICOTOOL because picotool needs a host C++ compiler, so no .uf2 here).
+# Result: text 386904 bytes (of which the 335064 byte bitstream), bss 23380 bytes.
 cmake_minimum_required(VERSION 3.13)
 include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 project(rfid_sniffer C CXX ASM)

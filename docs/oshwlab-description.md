@@ -61,7 +61,7 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 * Schematic (6 pages) is complete. The 4-layer PCB is placed and routed by hand, and the EasyEDA DRC is clean.
 * Gerbers, BOM and CPL (JLCPCB format) are exported but **not ordered yet**.
 * The FPGA gateware is simulated bit-exactly against Python models and routed in AGM Supra, but never ran on hardware.
-* The RP2040 firmware is written and partly unit-tested on the PC, but was never built with the Pico SDK.
+* The RP2040 firmware is written and partly unit-tested on the PC, and builds with the Pico SDK 2.2 (not run on hardware).
 * Every analog value (tuning, thresholds, detector time constant, gain) is a first guess. Expect to tune with a NanoVNA or LC meter and a real reader.
 
 ### Known risks and open points

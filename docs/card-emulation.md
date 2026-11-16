@@ -149,7 +149,7 @@ test (`tb_top_sniffer.v`, `-DNEXP=46`) still matches the model bit for bit after
 
 * Field detection uses the RSSI input (`FIELD_ON_ADC`/`FIELD_OFF_ADC` in `main.c`, placeholders) and re-arms the pause detector when a field appears, because its idle baseline is taken
   from the first samples after a re-arm. The AGC is off during emulation (`EMU_GAIN_IDX`, placeholder).
-* `main.c` and `fpga_if.c` pass a syntax check against stub headers only; the Pico SDK build was never run.
+* The firmware builds with the Pico SDK 2.2 and arm-none-eabi-gcc 12.3.1 without errors or warnings (2026-11-16, see `firmware/app/CMakeLists.txt`; 386904 bytes flash including the bitstream, 23380 bytes RAM); not run on hardware.
 
 ## Open points / risks
 

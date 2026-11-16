@@ -49,7 +49,7 @@ NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and
 | PCB | placed and routed by hand, EasyEDA DRC clean |
 | Manufacturing files | Gerber, BOM and CPL (JLCPCB format) exported, **not ordered yet** |
 | Gateware | simulated bit-exactly against Python models, routed in AGM Supra, never ran on hardware |
-| Firmware | written, partly unit-tested on the PC, never built with the Pico SDK |
+| Firmware | written, partly unit-tested on the PC, builds with the Pico SDK 2.2, not run on hardware |
 | Analog values | first guesses, to be tuned with a NanoVNA or LC meter and a real reader |
 
 ### Known risks and open points
