@@ -1,7 +1,8 @@
 /* NFCwhisper RP2040 firmware sketch (Pico SDK, not compiled yet): drains the FPGA FIFO over SPI, decodes ISO 14443 A/B frames with firmware/proto,
  * runs the automatic gain control (firmware/agc) and prints the frames as text lines on the USB CDC console.
  * Console commands: a = mode A, b = mode B, s = stop, 0..3 = manual gain index (disables the AGC), g = AGC on, ? = status.
- * Frame line: "<R|T> <A|B> t=<samples> bits=<n> f=<flags hex> <bytes hex>"
+ * Frame line: "<R|T> <A|B> t=<samples> bits=<n> f=<flags hex> <bytes hex>"; t = time in samples of 13.56 MHz (13.56 per microsecond) since the boot of the RP2040, common to type A and B and continuous across re-arms
+ * (see the time base comment in firmware/proto/proto.h).
  * Card emulation (type A tag, ISO-DEP towards a reader, APDUs over the console):
  *   host -> device:  "E <uid hex, 4 or 7 bytes> [atqa hex4, as on the air] [sak hex2]" starts (defaults ATQA 0400 / 4400 for 7 bytes, SAK 20), "X" stops, "R <R-APDU hex>" answers
  *   device -> host:  "A <C-APDU hex>" (complete command from the reader, chained blocks are reassembled), "D" (reader gone / deselected), "# ..." comments (lines end with newline)
@@ -32,6 +33,7 @@ static dual_t dual;
 static agc_t agc;
 static bool agc_on = true, mode_b = false, mode_dual = false, mode_auto = false, tune_sw = false, os2 = false, os3 = false, running = false;
 static uint8_t gain_idx = 0;
+static uint16_t words[2][256];                              /* DMA burst buffers */
 static unsigned pend_n = 0; static int pend_buf = 0;      /* words of the last DMA burst, decoded while the next burst runs (dropped by start() and stop) */
 /* control register value without the pulse bits: mode, dual, auto, run and the manual tuning switch (the card emulation switches the tuning capacitor on by itself) */
 static uint8_t ctrl_base(void) { return (uint8_t)((mode_b ? CTRL_MODE_B : 0) | (mode_dual ? CTRL_DUAL : 0) | (mode_auto ? CTRL_AUTO : 0) | (tune_sw ? CTRL_DETUNE : 0) | (os2 ? CTRL_OS2 : 0) | CTRL_RUN); }
@@ -41,10 +43,32 @@ static emu_t emu; static bool emu_on = false, field_on = false;
 #define EMU_GAIN_IDX    1     /* fixed gain index during emulation (the AGC is off); placeholder, to be tuned on hardware */                       /* power-up default x2 */
 static const uint16_t gain_x10[4] = { 20, 10, 43, 110 };
 
+/* common time base: samples of 13.56 MHz since the boot of the RP2040 (host timer, 64 bit) */
+static uint64_t now_samples(void) { return pf_us_to_samples(time_us_64()); }
+
+static void feed_words(const uint16_t *w, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++) { if (mode_dual) dual_feed_word(&dual, w[i]); else if (mode_b) b_feed_word(&bdec, w[i]); else a_feed_word(&adec, w[i]); }
+}
+
+/* decode everything that was already read (the last DMA burst) and everything still in the FPGA FIFO, so that it is attributed to the old run before the detectors restart */
+static void drain_all(void)
+{
+    if (pend_n) { feed_words(words[pend_buf], pend_n); pend_n = 0; }
+    for (int k = 0; k < 8; k++) { unsigned n = fpga_fifo_read(words[0], 256); if (!n) break; feed_words(words[0], n); }
+}
+
+/* the detectors of the FPGA were just restarted (the write that did it has returned): the next run has its time zero now, on the common time base */
+static void restart_time(void)
+{
+    uint64_t e = now_samples();
+    a_reset_time(&adec, e); b_reset_time(&bdec, e); dual_reset(&dual);
+}
+
 static void on_frame(const pf_frame_t *f, void *user)
 {
     (void)user;
-    printf("%c %c t=%lu bits=%u f=%02x", f->dir == DIR_READER ? 'R' : 'T', f->type == PF_TYPE_A ? 'A' : 'B', (unsigned long)f->t, f->nbits, f->flags);
+    printf("%c %c t=%llu bits=%u f=%02x", f->dir == DIR_READER ? 'R' : 'T', f->type == PF_TYPE_A ? 'A' : 'B', (unsigned long long)f->t, f->nbits, f->flags);
     for (unsigned i = 0; i < f->len; i++) printf(" %02x", f->data[i]);
     printf("%s\n", (f->flags & FL_CRC_OK) ? " [crc ok]" : "");
 }
@@ -64,8 +88,9 @@ static void apply_gain_change(void)
     sleep_us(100);
     fpga_reg_write(REG_DROP_ON, on > 255 ? 255 : on);
     fpga_reg_write(REG_DROP_OFF, off > 255 ? 255 : off);
-    fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_REARM);
-    a_flush(&adec); b_flush(&bdec); b_reset_time(&bdec); dual_reset(&dual);   /* the FPGA time base restarts at the re-arm */
+    if (running) { drain_all(); a_flush(&adec); b_flush(&bdec); }                  /* frames of the old run are finished with the old time base */
+    fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_REARM | CTRL_FLUSH);               /* the FPGA time base restarts at the re-arm; words of the old run still in the FIFO would be misread */
+    restart_time();
 }
 
 static void agc_task(void)
@@ -84,8 +109,9 @@ static void agc_task(void)
 static void start(bool b, bool both, bool autoc)
 {
     mode_b = b; mode_dual = both; mode_auto = both && autoc; running = true; pend_n = 0;
-    a_init(&adec, on_frame, NULL); b_init(&bdec, on_frame, NULL); b_reset_time(&bdec); dual_init(&dual, &adec, &bdec);
-    fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_FLUSH);
+    a_init(&adec, on_frame, NULL); b_init(&bdec, on_frame, NULL); dual_init(&dual, &adec, &bdec);
+    fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_FLUSH | CTRL_REARM);               /* (re-)start the detectors: the time base restarts at 0 */
+    restart_time();
     printf("# running, mode %c, gain x%u.%u, AGC %s\n", both ? (mode_auto ? 'E' : 'D') : (b ? 'B' : 'A'), gain_x10[gain_idx] / 10, gain_x10[gain_idx] % 10, agc_on ? "on" : "off");
 }
 
@@ -218,7 +244,6 @@ int main(void)
     emu_ops_t eo = { em_hw_tx, em_hw_cmd, em_host_apdu, em_now, NULL };
     emu_init(&emu, &eo, 8, 10);                       /* FWI 8 (77 ms), WTX multiplier 10 */
     printf("# NFCwhisper sketch: FPGA id %02x version %02x\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION));
-    static uint16_t words[2][256];
     int fill = 0;
     for (;;) {
         console();
@@ -227,8 +252,7 @@ int main(void)
         if (running) {
             unsigned n = fpga_fifo_begin(words[fill], 256);          /* reads the FIFO level, then one DMA burst at the full SPI rate (type A peaks at 106..121 k words/s) */
             if (pend_n) {                                                                           /* decode the previous burst while this one runs */
-                const uint16_t *w = words[pend_buf];
-                for (unsigned i = 0; i < pend_n; i++) { if (mode_dual) dual_feed_word(&dual, w[i]); else if (mode_b) b_feed_word(&bdec, w[i]); else a_feed_word(&adec, w[i]); }
+                feed_words(words[pend_buf], pend_n);
                 pend_n = 0;
             }
             if (n) { fpga_fifo_end(); gpio_put(PIN_LED, !gpio_get(PIN_LED)); pend_n = n; pend_buf = fill; fill ^= 1; }

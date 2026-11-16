@@ -28,7 +28,7 @@ static int bits_to_bytes_parity(const uint8_t *bits, unsigned nb, uint8_t *out, 
     return (int)nbytes;
 }
 
-static void emit_a(pf_cb cb, void *user, uint32_t t, uint8_t dir, const uint8_t *data, unsigned len, unsigned nbits, uint8_t flags)
+static void emit_a(pf_cb cb, void *user, uint64_t t, uint8_t dir, const uint8_t *data, unsigned len, unsigned nbits, uint8_t flags)
 {
     pf_frame_t f; memset(&f, 0, sizeof f);
     f.t = t; f.dir = dir; f.type = PF_TYPE_A; f.flags = flags; f.nbits = (uint16_t)nbits; f.len = (uint8_t)len;
@@ -81,9 +81,9 @@ static void a_finish_reader(a_dec_t *d)
     bool v1 = a_try(bits, nall, data1, &len1, &nb1, &fl1);
     bool v2 = false;
     if (K >= 2 && L[K - 1] == 0) v2 = a_try(bits, nall - 1, data2, &len2, &nb2, &fl2);   /* the last pause was the end marker (Z after Y) */
-    if (v2 && !v1) emit_a(d->cb, d->user, s0 * 16, DIR_READER, data2, len2, nb2, fl2);
-    else if (v1) emit_a(d->cb, d->user, s0 * 16, DIR_READER, data1, len1, nb1, fl1);
-    else emit_a(d->cb, d->user, s0 * 16, DIR_READER, data1, len1, nb1, (uint8_t)(fl1 | FL_FRAMING_ERR));
+    if (v2 && !v1) emit_a(d->cb, d->user, d->epoch + (uint64_t)s0 * 16, DIR_READER, data2, len2, nb2, fl2);
+    else if (v1) emit_a(d->cb, d->user, d->epoch + (uint64_t)s0 * 16, DIR_READER, data1, len1, nb1, fl1);
+    else emit_a(d->cb, d->user, d->epoch + (uint64_t)s0 * 16, DIR_READER, data1, len1, nb1, (uint8_t)(fl1 | FL_FRAMING_ERR));
     d->r_np = 0;
 }
 
@@ -111,7 +111,7 @@ static void a_finish_tag(a_dec_t *d)
         unsigned n9 = nb / 9 * 9; if (n9 == 0) return;
         a_try(bits, n9, data, &len, &nbits, &fl); fl |= FL_FRAMING_ERR;
     }
-    emit_a(d->cb, d->user, d->t_start * 16, DIR_TAG, data, len, nbits, fl);
+    emit_a(d->cb, d->user, d->epoch + (uint64_t)d->t_start * 16, DIR_TAG, data, len, nbits, fl);
 }
 
 static void a_window(a_dec_t *d, bool carrier, bool tick)
@@ -157,6 +157,12 @@ void a_feed_word(a_dec_t *d, uint16_t w)
     for (int i = 6; i >= 0; i--) a_window(d, (w >> (7 + i)) & 1, (w >> i) & 1);
 }
 
+void a_reset_time(a_dec_t *d, uint64_t epoch)
+{
+    pf_cb cb = d->cb; void *user = d->user;
+    memset(d, 0, sizeof *d); d->cb = cb; d->user = user; d->epoch = epoch;
+}
+
 void a_flush(a_dec_t *d)
 {
     if (d->r_active) { d->r_in_pause = false; a_finish_reader(d); }
@@ -168,10 +174,10 @@ void a_flush(a_dec_t *d)
 
 void b_init(b_dec_t *d, pf_cb cb, void *user) { memset(d, 0, sizeof *d); d->cb = cb; d->user = user; }
 
-static void emit_b(b_dec_t *d, uint32_t t, uint8_t dir, const uint8_t *data, unsigned len, uint8_t flags)
+static void emit_b(b_dec_t *d, uint64_t t, uint8_t dir, const uint8_t *data, unsigned len, uint8_t flags)
 {
     pf_frame_t f; memset(&f, 0, sizeof f);
-    f.t = t; f.dir = dir; f.type = PF_TYPE_B; f.flags = flags; f.nbits = (uint16_t)(len * 8); f.len = (uint8_t)len;
+    f.t = d->epoch + t; f.dir = dir; f.type = PF_TYPE_B; f.flags = flags; f.nbits = (uint16_t)(len * 8); f.len = (uint8_t)len;
     memcpy(f.data, data, len);
     if (len >= 3) { uint16_t c = crc_b(data, len - 2); if ((c & 0xFF) == data[len - 2] && (c >> 8) == data[len - 1]) f.flags |= FL_CRC_OK; }
     d->cb(&f, d->user);
@@ -279,10 +285,10 @@ void b_feed_word(b_dec_t *d, uint16_t w)
     }
 }
 
-void b_reset_time(b_dec_t *d)
+void b_reset_time(b_dec_t *d, uint64_t epoch)
 {
     d->ne = 0; d->t_active = false;
-    d->sync_full = 0; d->have_sync = true;
+    d->sync_full = 0; d->have_sync = true; d->epoch = epoch;
 }
 
 void b_flush(b_dec_t *d)
@@ -294,6 +300,7 @@ void b_flush(b_dec_t *d)
 /* ---- dual mode: split the word stream at the marker words ---- */
 void dual_init(dual_t *d, a_dec_t *a, b_dec_t *b) { d->a = a; d->b = b; d->stream = -1; }
 void dual_reset(dual_t *d) { d->stream = -1; }
+void dual_reset_time(dual_t *d, uint64_t epoch) { a_reset_time(d->a, epoch); b_reset_time(d->b, epoch); d->stream = -1; }
 void dual_feed_word(dual_t *d, uint16_t w)
 {
     if ((w & 0xFFFEu) == DUAL_MARK_A) { d->stream = w & 1; return; }
