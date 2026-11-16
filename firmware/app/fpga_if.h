@@ -24,6 +24,7 @@ enum {
     /* protocol detection (detection only, gateware/rtl/proto_detect.v); the counters are cleared by a re-arm */
     REG_PD_FLAGS  = 11,  /* bit0 type A seen, bit1 type B seen, bit2 latest evidence was type B, bit3 any evidence, bits5:4 state: 0 unknown, 1 type A, 2 type B (type of the last reader frame) */
     REG_PD_A      = 12,  /* type A evidence count: short reader pauses (saturates at 255) */
+    REG_GAIN_IN   = 15,  /* read only: levels of the 74HC4052 gain select lines seen by the FPGA (bit0 GAIN_A = RP2040 GPIO0, bit1 GAIN_B = GPIO1): link check and later use in the gateware */
     REG_OS3       = 14,  /* bit0: with CTRL_OS2 sample at 40.68 MS/s and average three samples (experimental, 16 % above the 35 MS/s of the datasheet) instead of 27.12 MS/s and two */
     REG_PD_B      = 13,  /* type B evidence count: reader start/end of frame, long low level of 10..11 etu (saturates at 255) */
     /* card emulation (type A tag), gateware/rtl/emu_core.v */

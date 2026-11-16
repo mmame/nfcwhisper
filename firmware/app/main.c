@@ -224,9 +224,9 @@ static void console(void)
     else if (c == 's') { running = false; pend_n = 0; fpga_reg_write(REG_CTRL, 0); a_flush(&adec); b_flush(&bdec); }
     else if (c >= '0' && c <= '3') { agc_on = false; set_gain((uint8_t)(c - '0')); if (running) apply_gain_change(); }
     else if (c == 'g') { agc_on = true; agc_init(&agc); }
-    else if (c == '?') printf("# id=%02x version=%02x level=%u clip=%u mon=%02x gain idx %u agc %d proto flags %x state %u A %u B %u\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION),
+    else if (c == '?') printf("# id=%02x version=%02x level=%u clip=%u mon=%02x gain idx %u agc %d proto flags %x state %u A %u B %u gain lines seen by the FPGA %u\n", fpga_reg_read(REG_ID), fpga_reg_read(REG_VERSION),
                               fpga_fifo_level(), fpga_reg_read(REG_CLIP), fpga_reg_read(REG_MON), gain_idx, agc_on,
-                              fpga_reg_read(REG_PD_FLAGS) & 0xF, (fpga_reg_read(REG_PD_FLAGS) >> 4) & 3u, fpga_reg_read(REG_PD_A), fpga_reg_read(REG_PD_B));
+                              fpga_reg_read(REG_PD_FLAGS) & 0xF, (fpga_reg_read(REG_PD_FLAGS) >> 4) & 3u, fpga_reg_read(REG_PD_A), fpga_reg_read(REG_PD_B), fpga_reg_read(REG_GAIN_IN) & 3u);
 }
 
 int main(void)

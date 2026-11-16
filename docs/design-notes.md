@@ -30,6 +30,7 @@ RP2040 core (`+1V1`) comes from its own regulator. History: GW1NZ-LV1 (1.2 V cor
 | LOAD_MOD (card emulation: load modulation switch gate, `load_mod`) | 126 | - |
 | ADC data D0..D9 | 1, 2, 3, 7, 10, 11, 28, 30, 31, 32 | - |
 | ADC OTR, ADC clock (FPGA output) | 33, 34 | - |
+| GAIN_A_F, GAIN_B_F (copies of the 74HC4052 gain select lines, inputs, through R58 / R59 1 k to GAIN_A / GAIN_B; register 15) | 49, 50 | GPIO0 / GPIO1 (drivers) |
 | SPI CS / SCK / MOSI / MISO / IRQ | 73, 74, 75, 76, 77 | GPIO17 / 18 / 19 / 16 / 20 |
 | Configuration (passive serial): DCLK, DATA0, nCONFIG, nSTATUS, CONF_DONE | 12, 13, 14, 9, 92 | GPIO10 (SPI1 SCK), GPIO11 (SPI1 TX), GPIO26, GPIO28, GPIO27 |
 | nCE | 21 (GND) | - |

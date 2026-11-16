@@ -28,9 +28,11 @@ module top_sniffer (
     output wire       spi_miso,
     output wire       irq,
     output wire       load_mod,    // card emulation: load modulation switch (high = load on)
+    input  wire       gain_a,      // gain select lines of the 74HC4052 (driven by the RP2040), read only: register 15 (pins 49 / 50 through 1k, nets GAIN_A_F / GAIN_B_F)
+    input  wire       gain_b,
     output wire       detune_sw    // switched tuning capacitor of the antenna (high = connected); low while the FPGA is unconfigured (pull-down on the board)
 );
-    localparam VERSION = 8'h09;
+    localparam VERSION = 8'h0A;
 
     // ---------------------------------------------------------------- clocks and resets
     reg [3:0] rstc = 4'd0;
@@ -47,6 +49,8 @@ module top_sniffer (
 
     // ---------------------------------------------------------------- fast domain: register file, FIFO, SPI
     reg [7:0] r_ctrl = 8'h00, r_margin = 8'd4, r_on = 8'd32, r_off = 8'd16;
+    reg [1:0] gain_s1 = 2'b00, gain_s2 = 2'b00;                 // synchroniser of the gain select inputs
+    always @(posedge clk_f) begin gain_s1 <= {gain_b, gain_a}; gain_s2 <= gain_s1; end
     reg r_os3 = 1'b0;                                 // register 14 bit 0: with os2, three samples at 40.68 MS/s instead of two at 27.12 MS/s
     reg [2:0] r_em = 3'd0; reg [7:0] r_atqa0 = 8'h04, r_atqa1 = 8'h00, r_sak = 8'h20, r_adj = 8'd0;
     reg [55:0] r_uid = 56'h0000_0000_0000_00; reg [7:0] em_st_f1, em_st_f2;
@@ -85,6 +89,7 @@ module top_sniffer (
         6'd12: rg_rd = g2b(pag2);
         6'd13: rg_rd = g2b(pbg2);
         6'd14: rg_rd = {7'b0, r_os3};
+        6'd15: rg_rd = {6'b0, gain_s2[1], gain_s2[0]};          // levels of the gain select lines (bit0 GAIN_A, bit1 GAIN_B)
         6'd16: rg_rd = {5'b0, r_em};
         6'd17: rg_rd = r_atqa0;
         6'd18: rg_rd = r_atqa1;
