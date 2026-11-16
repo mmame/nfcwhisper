@@ -1,4 +1,4 @@
-"""Command line tool: nfcwhisper ports | info | status | sniff | emulate | reg"""
+"""Command line tool: nfcwhisper ports | info | status | sniff | decode | emulate | reg"""
 import argparse
 import json
 import sys
@@ -7,6 +7,7 @@ import time
 from . import protocol as P
 from .device import Device, DeviceError, find_ports
 from .pcap import PcapWriter
+from .iso14443 import Analyzer, Exchange, Note
 
 
 def _hex(s: str) -> bytes:
@@ -53,6 +54,7 @@ def cmd_status(args):
 def cmd_sniff(args):
     pcap = PcapWriter(args.pcap) if args.pcap else None
     out = open(args.jsonl, "w") if args.jsonl else None
+    an = Analyzer() if (args.annotate or args.apdu or args.jsonl) else None
     n = 0
     try:
         with _open(args) as d:
@@ -62,11 +64,23 @@ def cmd_sniff(args):
                 for ev in d.events(args.duration):
                     if isinstance(ev, P.FrameEvent):
                         n += 1
-                        print(ev)
+                        items = an.feed(ev) if an else []
+                        note = next((i for i in items if isinstance(i, Note)), None)
+                        exchanges = [i for i in items if isinstance(i, Exchange)]
+                        if args.apdu:
+                            for ex in exchanges:
+                                print(ex)
+                        else:
+                            print(note if (args.annotate and note) else ev)
                         if pcap:
                             pcap.frame(ev)
                         if out:
-                            out.write(json.dumps({"t": ev.t, "time_us": ev.time_us, "dir": "R" if ev.reader else "T", "type": "B" if ev.type_b else "A", "flags": ev.flags, "nbits": ev.nbits, "data": ev.data.hex()}) + "\n")
+                            rec = {"t": ev.t, "time_us": ev.time_us, "dir": "R" if ev.reader else "T", "type": "B" if ev.type_b else "A", "flags": ev.flags, "nbits": ev.nbits, "data": ev.data.hex()}
+                            if note:
+                                rec["layer"], rec["note"] = note.layer, note.text
+                            out.write(json.dumps(rec) + "\n")
+                            for ex in exchanges:
+                                out.write(json.dumps(dict(ex.to_dict(), kind="apdu")) + "\n")
                     elif isinstance(ev, P.Overflow):
                         print("!! FIFO overflow #%d: frames were lost" % ev.count, file=sys.stderr)
                     elif isinstance(ev, P.GainEvent):
@@ -82,6 +96,32 @@ def cmd_sniff(args):
         if out:
             out.close()
     print("%d frames" % n, file=sys.stderr)
+    return 0
+
+
+def cmd_decode(args):
+    """Annotates a JSON lines file written by `sniff --jsonl` (or any file with the same fields): frames and APDUs."""
+    an = Analyzer()
+    nf = ne = 0
+    with open(args.file) as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            r = json.loads(line)
+            if r.get("kind") == "apdu" or "data" not in r:
+                continue
+            ev = P.FrameEvent(r["t"], r["dir"] == "R", r["type"] == "B", r["flags"], r["nbits"], bytes.fromhex(r["data"]))
+            nf += 1
+            for it in an.feed(ev):
+                if isinstance(it, Note):
+                    if not args.apdu:
+                        print(it)
+                else:
+                    ne += 1
+                    if args.apdu:
+                        print(it)
+    print("%d frames, %d APDU exchanges" % (nf, ne), file=sys.stderr)
     return 0
 
 
@@ -131,8 +171,14 @@ def main(argv=None):
     sn.add_argument("--detune", action="store_true", help="connect the switched tuning capacitor")
     sn.add_argument("--duration", type=float, help="seconds (default: until Ctrl+C)")
     sn.add_argument("--pcap", help="write a PCAP file for Wireshark (ISO 14443 link type)")
-    sn.add_argument("--jsonl", help="write one JSON object per frame")
+    sn.add_argument("--jsonl", help="write one JSON object per frame (with the annotation) and per APDU exchange")
+    sn.add_argument("--annotate", action="store_true", help="explain every frame (ISO 14443-3 / -4: REQA, ATQA, SELECT, RATS, ISO-DEP blocks, ...)")
+    sn.add_argument("--apdu", action="store_true", help="print only the complete APDU exchanges (reassembled from the ISO-DEP blocks, commands and status words named)")
     sn.set_defaults(fn=cmd_sniff)
+    dc = sub.add_parser("decode", help="annotate a recorded JSON lines file (sniff --jsonl)")
+    dc.add_argument("file")
+    dc.add_argument("--apdu", action="store_true", help="print only the APDU exchanges")
+    dc.set_defaults(fn=cmd_decode)
     em = sub.add_parser("emulate", help="emulate a type A card (ISO-DEP); a simple responder answers every C-APDU")
     em.add_argument("uid", type=_hex, help="UID, 4 or 7 bytes in hex")
     em.add_argument("--atqa", type=lambda s: int(s, 16), default=0, help="ATQA as sent on the air, low byte first (hex, default: by UID length)")
