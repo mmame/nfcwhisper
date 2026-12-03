@@ -173,7 +173,7 @@ The ACR122 did not see the card although the answers were correct (checked with 
 * **Result:** the ACR122 detects the card (UID 11223344, ATQA 0004, SAK 20), reads the ATS and runs ISO-DEP sessions; 390 to 400 detections in 396 to 402 polls over 20 s.
 * **DESELECT:** the ISO-DEP engine answers S(DESELECT) and the firmware then sends the core to IDLE (register 31 command 2), **not** to HALT. Measured with the debug counters (registers 43..47: valid WUPA, REQA while halted, other short frames, short frames with bad framing, wake-ups): after a DESELECT the ACR122 polls only with REQA (79 REQA, no WUPA in 15 s). A halted card ignores REQA, so detection stalled for seconds after every session. HLTA (50 00) still halts in the gateware; WUPA wakes from every state (tested in `sim/tb_emu_core.v`). WUPA with a real reader is not exercised by the ACR122; the `01` / `02` frames in the trace (spacings such as 124 188 188 188 152 0) are an artefact of the trace path, the core counters show no misdecoded frame.
 * **Debug aids kept in the gateware:** raw capture with end-of-TX, immediate and history triggers (register 42 selects: 0 short frame that is neither REQA nor WUPA, 1 any short frame, 2 any frame end, 3 pause start), the counters above. The history trigger 0 did not fire on the board for the odd frames because there were none.
-* **Still open:** automatic calibration of k in the firmware (fixed `EMU_FL_K` 3 now), test with a phone and other readers, Fmax of the 81 MHz domain is 80.2 to 87.8 MHz in the recent builds (target 81.411 MHz).
+* **Still open:** test with a phone and other readers (automatic calibration of k: done, see *Automatic phase calibration* below), Fmax of the 81 MHz domain is 80.2 to 87.8 MHz in the recent builds (target 81.411 MHz).
 
 ## Recheck after the front end rework (2026-12-03)
 
@@ -184,10 +184,18 @@ After the rework (1 k / 47 pF low-pass in front of C30, 22 pF across R20, see `d
   correct, 38 of 50 in one run, median round trip 125 ms. The on-board trace (`nfcwhisper emutrace`) shows clean frames: 1 parity error in 305 frames.
   The failed transfers were PC/SC errors ("card returned no valid response", "unable to connect"), and a shared connection competes with the Windows smart
   card service, which sends its own APDUs (CID and PIV AIDs, GET DATA 7F68). This is not analysed further.
-* No retuning of k was needed. Automatic k calibration in emulation is still open; the sniffer has it (`fl_calibrate` in `firmware/app/main.c`).
+* No retuning of k was needed. (Automatic k calibration was added later, see below.)
 
 ## Gain during emulation (2026-12-03)
 
 The emulation used gain index 1 (`EMU_GAIN_IDX`), which was x1 and oscillated; the results above were measured that way. After the R25 rework index 1 is x1.47 and
 stable (`docs/agc.md`), but the reader then found the emulated card in only 79 of 299 polls. With index 0 (x2): **322 of 322 detections** in 15 s, and ISO-DEP end to
 end 29 of 30 APDUs byte for byte correct (the one failure was a PC/SC connect error), median round trip 141 ms. `EMU_GAIN_IDX` is now 0 (x2).
+
+## Automatic phase calibration (2026-12-03)
+
+The emulation calibrates the offset k of the field locked sampling itself now, with the sweep of the sniffer (`fl_sweep()` in `firmware/app/main.c`): each time the reader
+field comes on (`emu_field_task`, after the 30 ms settling time, before the core is armed) it captures 128 samples at each of the 6 phases and keeps the highest
+unclipped carrier level; without a carrier the previous k stays (start value `EMU_FL_K` 3). The sweep takes about 30 ms, a REQA meanwhile is not answered.
+On the ACR122 it chose k = 4 (the sniffer picks the same on this board): 321 of 321 detections in 15 s, ISO-DEP end to end 28 of 30 APDUs correct (two PC/SC connect
+errors), median round trip 141 ms.

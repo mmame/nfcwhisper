@@ -41,7 +41,7 @@ static unsigned pend_n = 0; static int pend_buf = 0;      /* words of the last D
 static emu_t emu; static bool field_on = false;
 #define FIELD_ON_ADC  1000    /* RSSI (12 bit) above which a reader field counts as present (ACR122 on the board: about 2100, field off: about 12; measured 2026-12-02) */
 #define FIELD_OFF_ADC  500
-#define EMU_FL_K        3     /* offset of the field-locked sampling (gateware/rtl/fl_sampler.v), calibrated on this board with the raw capture: the idle carrier is flat at the top of the ADC range */
+#define EMU_FL_K        3     /* start value / fallback of the field-locked sampling offset in emulation (gateware/rtl/fl_sampler.v); calibrated at every field-on (fl_sweep) */
 #define EMU_DETUNE      0     /* detune switch during emulation: lowers the field amplitude at the ADC (clipping at gain x1 makes the subsampled pause detector phase dependent); experiment */
 #define EMU_GAIN_IDX    0     /* fixed gain index during emulation (the AGC is off): x2. Measured 2026-12-03 on the ACR122: x2 322 of 322 detections, x1.47 (index 1) 79 of 299 */
 static const uint16_t gain_x10[4] = { 20, 10, 43, 110 };      /* gain index = GAIN_A | GAIN_B << 1: x2 (power-up default), x1, x4.3, x11 */
@@ -144,14 +144,14 @@ static void rearm(void)
    among those without clipped samples: at a clipped phase the card's load modulation is lost (reader frames still decode, card frames do not). If every
    phase clips, the highest mean wins. Without a field the previous k stays.
    Measured 2026-12-03 (sniffer on the reader antenna, after the front end rework, see docs/design-notes.md): at x2/x4.3 all phases sit between about 270
-   and 700 codes, the highest one decoded best; before the rework the 13.56 MHz ripple at the ADC spanned the full range and the choice decided success. */
+   and 700 codes, the highest one decoded best; before the rework the 13.56 MHz ripple at the ADC spanned the full range and the choice decided success.
+   The card emulation uses the same sweep each time the reader field comes on (emu_field_task), with `bits` 0x08 (no relative pause thresholds). */
 static uint8_t fl_k = EMU_FL_K;
-static void fl_calibrate(void)
+static uint8_t fl_sweep(uint8_t bits, uint8_t k_prev)
 {
-    if (!fl_on) return;
-    unsigned best = fl_k, best_sum = 0, best_any = fl_k, best_any_sum = 0;
+    unsigned best = k_prev, best_sum = 0, best_any = k_prev, best_any_sum = 0;
     for (unsigned k = 0; k < 6; k++) {
-        fpga_reg_write(REG_FL, 0x28 | k); sleep_us(200);
+        fpga_reg_write(REG_FL, bits | k); sleep_us(200);
         fpga_reg_write(REG_CAP_LEN, 127); fpga_reg_write(REG_CAP_CTRL, 0); fpga_reg_write(REG_CAP_CTRL, 1);
         absolute_time_t t_end = make_timeout_time_us(2000);
         while (!(fpga_reg_read(REG_CAP_CTRL) & 1u) && absolute_time_diff_us(get_absolute_time(), t_end) > 0) { }
@@ -164,10 +164,20 @@ static void fl_calibrate(void)
         if (sum > best_any_sum) { best_any_sum = sum; best_any = k; }
         if (nclip <= 2 && sum > best_sum) { best_sum = sum; best = k; }
     }
-    if (best_sum / 128 >= 200) fl_k = (uint8_t)best;      /* a carrier is there, unclipped */
-    else if (best_any_sum / 128 >= 200) fl_k = (uint8_t)best_any;
-    fpga_reg_write(REG_FL, 0x28 | fl_k);       /* bit 5: relative pause thresholds in the detector (sniffer) */
+    unsigned k = k_prev;
+    if (best_sum / 128 >= 200) k = best;                  /* a carrier is there, unclipped */
+    else if (best_any_sum / 128 >= 200) k = best_any;
+    fpga_reg_write(REG_FL, bits | k);
+    return (uint8_t)k;
 }
+
+static void fl_calibrate(void)
+{
+    if (!fl_on) return;
+    fl_k = fl_sweep(0x28, fl_k);              /* bit 5: relative pause thresholds in the detector (sniffer) */
+}
+
+static uint8_t emu_k = EMU_FL_K;              /* sampling phase of the card emulation, calibrated at every field-on */
 
 /* after a gain change: let the AC coupling settle, adapt the thresholds, restart the detectors */
 static void apply_gain_change(void)
@@ -284,7 +294,7 @@ static void emu_start(const uint8_t *uid, unsigned n, uint16_t atqa, uint8_t sak
     if (state == ST_SNIFF) { fpga_reg_write(REG_CTRL, 0); a_flush(&adec); b_flush(&bdec); pend_n = 0; }
     agc_on = false; set_gain(EMU_GAIN_IDX); mode_b = false; mode_dual = false; mode_auto = false; os2 = false; os3 = false; tune_sw = EMU_DETUNE;
     fpga_reg_write(REG_OS3, 0);
-    fpga_reg_write(REG_FL, 0x08 | EMU_FL_K);                           /* sample the ADC once per carrier cycle at the carrier peak (the local oscillator beats against the reader carrier) */
+    fpga_reg_write(REG_FL, 0x08 | emu_k);                              /* sample the ADC once per carrier cycle at the carrier peak (the local oscillator beats against the reader carrier); calibrated again at field-on */
     state = ST_EMU; write_thresholds(); state = ST_IDLE;
     fpga_reg_write(REG_CTRL, CTRL_FLUSH);
     fpga_emu_config(uid, n, atqa, sak);
@@ -303,6 +313,7 @@ static void emu_field_task(void)
         sleep_ms(30);                                                      /* let the reader field settle (a baseline taken while it is still rising makes the pause detector chatter), then take the idle baseline of the pause detector with the carrier on */
         if (rssi_avg(16) < FIELD_ON_ADC) return;                           /* it was only a glitch */
         field_on = true; gpio_put(PIN_LED, 1);
+        emu_k = fl_sweep(0x08, emu_k);                                     /* sampling phase for this field (about 30 ms; the core is armed below, a REQA meanwhile is simply not answered) */
         fpga_reg_write(REG_EM_CMD, 2); emu_reset(&emu);
         fpga_reg_write(REG_CTRL, CTRL_RUN | CTRL_REARM);
         emu_state_event(UP_EMU_FIELD_ON);
