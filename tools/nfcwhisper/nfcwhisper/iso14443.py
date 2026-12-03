@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 from . import apdu as A
-from .protocol import FrameEvent, SAMPLES_PER_US
+from .protocol import FL_FRAMING_ERR, FL_PARITY_ERR, FrameEvent, SAMPLES_PER_US
 
 
 def crc_a(data: bytes) -> int:
@@ -375,20 +375,35 @@ class PresenceTracker:
     then counts as the end of the session too. idle() covers readers that switch the field off: no frames at all for IDLE seconds after a card."""
     MIN_GAP, MIN_POLLS, IDLE = 1.0, 3, 3.0
 
+    ATQA_MAX_US = 1000              # an ATQA starts about 90 us after the end of REQA / WUPA (frame times are start times)
+
     def __init__(self):
         self.card_seen = False
         self.last_card_t = None
         self.polls = 0
+        self.last_poll_t = None
+
+    def _card_frame(self, f: FrameEvent) -> bool:
+        """A frame that really comes from a card. Noise sometimes decodes as a short card frame (with parity / framing errors), so: no parity or
+        framing error, and either a correct CRC (at least 3 bytes) or an ATQA (16 bits, no CRC) right after a REQA / WUPA."""
+        if f.flags & (FL_PARITY_ERR | FL_FRAMING_ERR):
+            return False
+        if f.crc_ok and len(f.data) >= 3:
+            return True
+        return (not f.type_b and f.nbits == 16 and len(f.data) == 2 and self.last_poll_t is not None
+                and 0 < (f.t - self.last_poll_t) / SAMPLES_PER_US < self.ATQA_MAX_US)
 
     def feed(self, f: FrameEvent):
         """Returns a reason (text) when the card is considered gone, else None."""
         if not f.reader:
-            if f.crc_ok or (not f.type_b and f.nbits == 16 and len(f.data) == 2):      # CRC-ok frame or an ATQA (no CRC)
+            if self._card_frame(f):
                 self.card_seen = True; self.last_card_t = f.t; self.polls = 0
             return None
+        is_reqa = not f.type_b and f.nbits == 7 and len(f.data) == 1 and f.data[0] in (0x26, 0x52)
+        self.last_poll_t = f.t if is_reqa else None
         if not self.card_seen:
             return None
-        if (not f.type_b and f.nbits == 7 and len(f.data) == 1 and f.data[0] in (0x26, 0x52)) or (f.type_b and f.crc_ok and len(f.data) == 5 and f.data[0] == 0x05):
+        if is_reqa or (f.type_b and f.crc_ok and len(f.data) == 5 and f.data[0] == 0x05):
             self.polls += 1
             gap = (f.t - self.last_card_t) / SAMPLES_PER_US / 1e6
             if self.polls >= self.MIN_POLLS and gap >= self.MIN_GAP:

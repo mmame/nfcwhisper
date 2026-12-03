@@ -36,7 +36,7 @@ The firmware delivers frames (the bytes of one transmission with CRC and parity 
 
 Not covered: the content of the data fields (TLV of EMV, NDEF messages, DESFire secure messaging), secure channels (encrypted payload is shown as bytes), MIFARE Classic and other non ISO-DEP protocols (the frames are listed, not interpreted), and frames the sniffer lost (the analysis tolerates gaps but an APDU with a missing block is not reported). The naming is best effort: the same INS can mean something else in a proprietary application.
 
-Frame lines show the time in microseconds since the boot of the device (common time base of type A and B), the direction (`R->T` reader to card, `T->R`), the type, the bytes and flags.
+Frame lines show the time in microseconds since the first frame of the sniff (common time base of type A and B; the same in the PCAP and JSON lines files; the Python API below gives the raw device time since boot), the direction (`R->T` reader to card, `T->R`), the type, the bytes and flags.
 
 ## Use as a library
 

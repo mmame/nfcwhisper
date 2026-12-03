@@ -2,7 +2,7 @@
 
 Record layout (Wireshark epan/dissectors/packet-iso14443.c): a pseudo header of 4 bytes {version = 0, event, length (16 bit big endian) of the payload} followed by the frame bytes.
 Events: 0xFE data reader -> card (PCD to PICC), 0xFF data card -> reader, 0xFD field off, 0xFC field on. The frame bytes include the CRC bytes as received.
-The file uses the nanosecond pcap format (magic 0xA1B23C4D); the record time is the device time (13.56 samples per microsecond since the boot of the device)."""
+The file uses the nanosecond pcap format (magic 0xA1B23C4D); the record time is the frame time of the event (13.56 samples per microsecond; `sniff` makes it relative to the first frame)."""
 import struct
 from . import protocol as P
 

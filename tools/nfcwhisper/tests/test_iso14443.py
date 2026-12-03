@@ -275,6 +275,20 @@ class Presence(unittest.TestCase):
         self.assertTrue(all(pt.feed(fe(True, False, hx("26"), crc=False, short=True, step_us=150000)) is None for _ in range(30)))
         self.assertIsNone(pt.idle(10))
 
+    def test_noise_is_not_a_card(self):
+        """Seen on the bench without a card: noise decoded as card frames with parity / framing errors (one of them 2 bytes long, like an ATQA)."""
+        pt = PresenceTracker()
+        bad = P.FL_PARITY_ERR | P.FL_FRAMING_ERR
+        for i in range(40):
+            self.assertIsNone(pt.feed(fe(True, False, hx("26"), crc=False, short=True, step_us=60000)))
+            if i % 5 == 2:
+                T[0] += int(15000 * P.SAMPLES_PER_US)
+                for d in (hx("044169c00488"), hx("2052"), hx("060001")):
+                    self.assertIsNone(pt.feed(P.FrameEvent(T[0], False, False, bad, len(d) * 8, d)))
+        clean = fe(False, False, hx("2052"), crc=False, step_us=20000)        # 2 clean bytes, but 20 ms after the poll: not an ATQA
+        self.assertIsNone(pt.feed(clean))
+        self.assertFalse(pt.card_seen)
+
     def test_idle_after_card(self):
         pt = PresenceTracker()
         for f in self._session(2):

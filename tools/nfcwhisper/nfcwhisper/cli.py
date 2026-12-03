@@ -80,6 +80,7 @@ def cmd_sniff(args):
             pt = None if args.continuous else PresenceTracker()
             print("sniffing, mode %s; %s" % (args.mode, "Ctrl+C to stop" if args.continuous else "stops when the card has been removed (or Ctrl+C)"), file=sys.stderr)
             t_frame = time.monotonic()
+            t0 = None
             end = None if args.duration is None else time.monotonic() + args.duration
             try:
                 while end is None or time.monotonic() < end:
@@ -93,6 +94,9 @@ def cmd_sniff(args):
                         continue
                     if isinstance(ev, P.FrameEvent):
                         n += 1; t_frame = time.monotonic()
+                        if t0 is None:
+                            t0 = ev.t
+                        ev.t -= t0                                 # times relative to the first frame of this sniff (screen, PCAP, JSON lines)
                         items = an.feed(ev) if an else []
                         note = next((i for i in items if isinstance(i, Note)), None)
                         exchanges = [i for i in items if isinstance(i, Exchange)]
