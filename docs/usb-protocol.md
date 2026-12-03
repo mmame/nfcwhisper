@@ -1,4 +1,4 @@
-# NFCwhisper USB protocol (version 1)
+# NFCwhisper USB protocol (version 2)
 
 The device is operated only through tools; there is no text console. It shows up as one USB CDC serial port (virtual COM port). All data are binary packets.
 
@@ -36,7 +36,7 @@ Status codes: 0 OK, 1 bad argument, 2 wrong state, 3 not supported, 4 hardware e
 
 | Cmd | Name | Arguments | Response data |
 |---|---|---|---|
-| `0x01` | INFO | - | `protocol version u8` (1), `firmware version u16` (major in the high byte), `FPGA id u8` (0xA5), `FPGA gateware version u8`, `features u32` (bit0 type A, 1 type B, 2 dual, 3 card emulation, 4 oversampling x2, 5 x3, 6 detune switch, 7 bootloader command), `board id` (8 bytes, unique ID of the flash chip) |
+| `0x01` | INFO | - | `protocol version u8` (2; version 1 had `len u8` in FRAME), `firmware version u16` (major in the high byte), `FPGA id u8` (0xA5), `FPGA gateware version u8`, `features u32` (bit0 type A, 1 type B, 2 dual, 3 card emulation, 4 oversampling x2, 5 x3, 6 detune switch, 7 bootloader command), `board id` (8 bytes, unique ID of the flash chip) |
 | `0x02` | START | `mode u8` (0 A, 1 B, 2 dual, 3 dual with automatic choice of the tag side), `flags u8` (bit0 oversampling x2, bit1 x3 (needs bit0), bit2 detune switch), `gain u8` (0..3 fixed gain index, `0xFF` automatic gain control) | - |
 | `0x03` | STOP | - | - |
 | `0x04` | STATUS | - | `state u8` (0 idle, 1 sniffing, 2 emulating), `mode u8`, `flags u8`, `gain u8`, `agc u8`, `fifo level u16`, `overflows u32` (number of FPGA FIFO overflows since START), `frames u32` (frame events since START), `protocol flags u8` (FPGA register 11), `A evidence u8`, `B evidence u8`, `gain lines u8` (register 15), `clip u8`, `rssi u16` (12 bit ADC value of the RSSI pin) |
@@ -55,7 +55,7 @@ START while a measurement or an emulation is running restarts it (the status aft
 
 | Type | Name | Payload |
 |---|---|---|
-| `0x40` | FRAME | `t u64`, `dir u8` (0 reader to card, 1 card to reader), `type u8` (0 ISO 14443 A, 1 B), `flags u8`, `nbits u16`, `len u8`, `data[len]` |
+| `0x40` | FRAME | `t u64`, `dir u8` (0 reader to card, 1 card to reader), `type u8` (0 ISO 14443 A, 1 B), `flags u8`, `nbits u16`, `len u16`, `data[len]` |
 | `0x41` | EMU_APDU | C-APDU from the reader (chained blocks are reassembled); answer it with EMU_RESPONSE |
 | `0x42` | EMU_STATE | `state u8`: 0 reader field off, 1 reader field on, 2 deselected (the reader sent S(DESELECT)) |
 | `0x43` | GAIN | `gain index u8`, `agc u8` (1 = automatic), `rssi u16`: the gain changed (AGC) |
@@ -63,7 +63,7 @@ START while a measurement or an emulation is running restarts it (the status aft
 | `0x45` | TEXT | UTF-8 diagnostic text (no terminator), for tools to log |
 
 * **Time `t`:** samples of the 13.56 MHz oscillator (13.56 per microsecond) since the boot of the RP2040, common to type A and B and continuous across re-arms (`docs/firmware-architecture.md`, open problem 2). 64 bit.
-* **Frame flags:** bit0 CRC ok, bit1 parity error, bit2 short frame (7 bits), bit3 framing error, bit4 truncated, bit5 no CRC. `nbits` = number of data bits without parity or framing bits; `data` holds `len` bytes (the CRC bytes included).
+* **Frame flags:** bit0 CRC ok, bit1 parity error, bit2 short frame (7 bits), bit3 framing error, bit4 truncated, bit5 no CRC. `nbits` = number of data bits without parity or framing bits; `data` holds `len` bytes (the CRC bytes included); frames are up to 260 bytes long.
 * Frame events are produced by the decoders in the firmware (`firmware/proto`); the type A decoder reports a frame after the carrier has been idle again, so events may come a few hundred microseconds after the frame itself (use `t`).
 
 ## Flow

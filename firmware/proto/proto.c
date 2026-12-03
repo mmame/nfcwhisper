@@ -31,7 +31,7 @@ static int bits_to_bytes_parity(const uint8_t *bits, unsigned nb, uint8_t *out, 
 static void emit_a(pf_cb cb, void *user, uint64_t t, uint8_t dir, const uint8_t *data, unsigned len, unsigned nbits, uint8_t flags)
 {
     pf_frame_t f; memset(&f, 0, sizeof f);
-    f.t = t; f.dir = dir; f.type = PF_TYPE_A; f.flags = flags; f.nbits = (uint16_t)nbits; f.len = (uint8_t)len;
+    f.t = t; f.dir = dir; f.type = PF_TYPE_A; f.flags = flags; f.nbits = (uint16_t)nbits; f.len = (uint16_t)len;
     memcpy(f.data, data, len);
     if (!(flags & FL_SHORT) && len >= 3) { uint16_t c = crc_a(data, len - 2); if ((c & 0xFF) == data[len - 2] && (c >> 8) == data[len - 1]) f.flags |= FL_CRC_OK; }
     cb(&f, user);
@@ -61,7 +61,7 @@ static void a_finish_reader(a_dec_t *d)
     d->r_active = false;
     if (d->r_np < 2) { d->r_np = 0; return; }
     /* letters: 0 = Y (no pause), 1 = Z (pause at the start of the period), 2 = X (pause in the middle) */
-    static uint8_t L[560];
+    static uint8_t L[A_MAXPAUSE + 8];
     uint32_t s0 = d->r_pause[0];
     unsigned K = 0;
     memset(L, 0, sizeof L);
@@ -74,13 +74,16 @@ static void a_finish_reader(a_dec_t *d)
         if (L[k] == 0) L[k] = (o <= 2) ? 1 : 2;
         if (k > K) K = k;
     }
-    static uint8_t bits[560];
+    static uint8_t bits[A_MAXPAUSE + 8];
     unsigned nall = 0;
     for (unsigned k = 1; k <= K; k++) bits[nall++] = (L[k] == 2) ? 1 : 0;
     uint8_t data1[PF_MAXBYTES], data2[PF_MAXBYTES], fl1, fl2; unsigned len1 = 0, len2 = 0, nb1 = 0, nb2 = 0;
     bool v1 = a_try(bits, nall, data1, &len1, &nb1, &fl1);
     bool v2 = false;
-    if (K >= 2 && L[K - 1] == 0) v2 = a_try(bits, nall - 1, data2, &len2, &nb2, &fl2);   /* the last pause was the end marker (Z after Y) */
+    /* end of communication = logic 0 followed by Y. After a data bit 0 (coded Y or Z) that 0 is a Z: one pause more than the data. After a data bit 1 (X)
+       it is a Y, no extra pause. So drop the last letter when it is a Z and the one before is not an X. (Before, only "Z after Y" was dropped: frames
+       whose last two bits were 0 0 failed, measured with a real card's SELECT AID, 2026-12-03.) */
+    if (K >= 2 && L[K] == 1 && L[K - 1] != 2) v2 = a_try(bits, nall - 1, data2, &len2, &nb2, &fl2);
     if (v2 && !v1) emit_a(d->cb, d->user, d->epoch + (uint64_t)s0 * 16, DIR_READER, data2, len2, nb2, fl2);
     else if (v1) emit_a(d->cb, d->user, d->epoch + (uint64_t)s0 * 16, DIR_READER, data1, len1, nb1, fl1);
     else emit_a(d->cb, d->user, d->epoch + (uint64_t)s0 * 16, DIR_READER, data1, len1, nb1, (uint8_t)(fl1 | FL_FRAMING_ERR));
@@ -93,7 +96,7 @@ static void a_finish_tag(a_dec_t *d)
 {
     d->t_active = false;
     unsigned nwin = d->t_n;
-    static uint8_t bits[2200];
+    static uint8_t bits[A_MAXWIN / 8 + 8];
     unsigned nb = 0;
     unsigned netu = nwin / 8 + 1;
     /* every bit cell: the half with more ticks wins (one stray or one missing tick does not matter). A cell with no ticks or a tie is an erasure (2) as
@@ -152,7 +155,7 @@ static void a_window(a_dec_t *d, bool carrier, bool tick)
     } else if (d->r_in_pause) {
         d->r_in_pause = false;
         if (!d->r_active) { d->r_active = true; d->r_np = 0; }
-        if (d->r_np < 512) d->r_pause[d->r_np++] = d->r_pause_start;
+        if (d->r_np < A_MAXPAUSE) d->r_pause[d->r_np++] = d->r_pause_start;
         d->r_last_end = win - 1;
     }
     if (d->r_active && !d->r_in_pause && win - d->r_last_end > 24) a_finish_reader(d);
@@ -212,7 +215,7 @@ void b_init(b_dec_t *d, pf_cb cb, void *user) { memset(d, 0, sizeof *d); d->cb =
 static void emit_b(b_dec_t *d, uint64_t t, uint8_t dir, const uint8_t *data, unsigned len, uint8_t flags)
 {
     pf_frame_t f; memset(&f, 0, sizeof f);
-    f.t = d->epoch + t; f.dir = dir; f.type = PF_TYPE_B; f.flags = flags; f.nbits = (uint16_t)(len * 8); f.len = (uint8_t)len;
+    f.t = d->epoch + t; f.dir = dir; f.type = PF_TYPE_B; f.flags = flags; f.nbits = (uint16_t)(len * 8); f.len = (uint16_t)len;
     memcpy(f.data, data, len);
     if (len >= 3) { uint16_t c = crc_b(data, len - 2); if ((c & 0xFF) == data[len - 2] && (c >> 8) == data[len - 1]) f.flags |= FL_CRC_OK; }
     d->cb(&f, d->user);

@@ -33,7 +33,7 @@ class FakeTransport:
 
     def frame(self, t, reader, type_b, flags, data, nbits=None):
         nbits = len(data) * 8 if nbits is None else nbits
-        self.event(P.EVT_FRAME, struct.pack("<QBBBHB", t, 0 if reader else 1, 1 if type_b else 0, flags, nbits, len(data)) + data)
+        self.event(P.EVT_FRAME, struct.pack("<QBBBHH", t, 0 if reader else 1, 1 if type_b else 0, flags, nbits, len(data)) + data)
 
     def _rsp(self, cmd, rid, status=0, data=b""):
         self.out += P.pack(cmd | P.RSP_FLAG, bytes([rid, status]) + data)
@@ -44,7 +44,7 @@ class FakeTransport:
         if not self.fpga_ok and cmd not in (P.CMD_INFO, P.CMD_STATUS):
             return self._rsp(cmd, rid, 4)
         if cmd == P.CMD_INFO:
-            self._rsp(cmd, rid, 0, struct.pack("<BHBBI", 1, 0x0100, 0xA5 if self.fpga_ok else 0, 10 if self.fpga_ok else 0, 0x7F) + bytes(range(1, 9)))
+            self._rsp(cmd, rid, 0, struct.pack("<BHBBI", P.PROTOCOL_VERSION, 0x0100, 0xA5 if self.fpga_ok else 0, 10 if self.fpga_ok else 0, 0x7F) + bytes(range(1, 9)))
         elif cmd == P.CMD_START:
             if len(a) != 3 or a[0] > 3 or (a[1] & ~7) or ((a[1] & 2) and not (a[1] & 1)) or (a[2] > 3 and a[2] != 0xFF):
                 return self._rsp(cmd, rid, 1)

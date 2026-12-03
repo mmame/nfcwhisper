@@ -4,7 +4,7 @@ import struct
 from dataclasses import dataclass
 from typing import List, Tuple
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2          # 2: FRAME len u16
 MAX_PAYLOAD = 1200
 SAMPLES_PER_US = 13.56          # the time base of the frames is the 13.56 MHz sample clock
 
@@ -193,12 +193,12 @@ class FrameEvent:
 
     @staticmethod
     def parse(d: bytes) -> "FrameEvent":
-        if len(d) < 14:
+        if len(d) < 15:
             raise ProtocolError("frame event too short")
-        t, direction, typ, flags, nbits, n = struct.unpack("<QBBBHB", d[:14])
-        if len(d) != 14 + n:
+        t, direction, typ, flags, nbits, n = struct.unpack("<QBBBHH", d[:15])
+        if len(d) != 15 + n:
             raise ProtocolError("frame event length mismatch")
-        return FrameEvent(t, direction == 0, typ == 1, flags, nbits, d[14:])
+        return FrameEvent(t, direction == 0, typ == 1, flags, nbits, d[15:])
 
 
 @dataclass

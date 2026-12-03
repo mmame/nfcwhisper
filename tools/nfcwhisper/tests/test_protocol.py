@@ -101,7 +101,7 @@ class DeviceTests(unittest.TestCase):
 
     def test_info_status(self):
         i = self.dev.info()
-        self.assertEqual((i.protocol_version, i.firmware_version, i.fpga_id, i.fpga_version), (1, (1, 0), 0xA5, 10))
+        self.assertEqual((i.protocol_version, i.firmware_version, i.fpga_id, i.fpga_version), (P.PROTOCOL_VERSION, (1, 0), 0xA5, 10))
         self.assertIn("card emulation", i.feature_names)
         self.assertEqual(i.board_id, "0102030405060708")
         s = self.dev.status()

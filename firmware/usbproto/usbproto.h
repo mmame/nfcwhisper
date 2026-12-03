@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define UP_VERSION      1
+#define UP_VERSION      2                     /* 2 (2026-12-03): FRAME len u16 (frames up to 260 bytes) */
 #define UP_MAX_PAYLOAD  1200                  /* longest payload of a packet (a C-APDU / R-APDU of the ISO-DEP engine is at most 1100 bytes) */
 #define UP_MAX_WIRE     (UP_MAX_PAYLOAD + 3 + (UP_MAX_PAYLOAD + 3) / 254 + 3)    /* worst case size of an encoded packet incl. the delimiter */
 
@@ -54,5 +54,5 @@ void up_rx_init(up_rx_t *rx);
 bool up_rx_feed(up_rx_t *rx, uint8_t byte);
 
 /* frame event payload: t u64 (samples of 13.56 MHz on the common time base), dir u8 (0 reader, 1 tag), type u8 (0 A, 1 B), flags u8 (proto.h FL_*), nbits u16, len u8, data[len] */
-size_t up_frame_payload(uint8_t *out, uint64_t t, uint8_t dir, uint8_t type, uint8_t flags, uint16_t nbits, const uint8_t *data, uint8_t len);
+size_t up_frame_payload(uint8_t *out, uint64_t t, uint8_t dir, uint8_t type, uint8_t flags, uint16_t nbits, const uint8_t *data, unsigned len);
 #endif

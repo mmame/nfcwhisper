@@ -76,7 +76,7 @@ int main(int argc, char **argv)
     { make(pl, 20, 0); size_t w = up_pack(0x42, pl, 20, wire); int got = 0; for (size_t i = 0; i < w; i++) if (up_rx_feed(&rx, wire[i])) got++; CHECK(got == 1, "after overflow"); }
     /* frame payload */
     { uint8_t d[3] = { 0x26 }, p[32]; size_t n = up_frame_payload(p, 0x0102030405060708ull, 1, 0, 0x21, 7, d, 1);
-      CHECK(n == 15 && p[0] == 8 && p[7] == 1 && p[8] == 1 && p[9] == 0 && p[10] == 0x21 && p[11] == 7 && p[12] == 0 && p[13] == 1 && p[14] == 0x26, "frame payload"); }
+      CHECK(n == 16 && p[0] == 8 && p[7] == 1 && p[8] == 1 && p[9] == 0 && p[10] == 0x21 && p[11] == 7 && p[12] == 0 && p[13] == 1 && p[14] == 0 && p[15] == 0x26, "frame payload"); }
     printf("usbproto: %u packets round-tripped, %u error(s)\n", good, errors);
     return errors != 0;
 }

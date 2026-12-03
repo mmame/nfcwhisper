@@ -14,5 +14,6 @@ Host test (needs a C compiler, here MinGW-w64 from winget `BrechtSanders.WinLibs
     cd model && python fw_vectors.py ../firmware/test/vectors          # regenerates the vectors (signal chain model + gateware models)
     cd ../firmware/test && gcc -O2 -Wall -Wextra -I../proto test_proto.c ../proto/proto.c -o test_proto && ./test_proto vectors
     gcc -Wall -Wextra -o test_isodep test_isodep.c ../emu/isodep.c ../emu/emu.c && ./test_isodep
+    gcc -O2 -Wall -Wextra -I../proto test_frames_a.c ../proto/proto.c -o test_frames_a && ./test_frames_a     # synthetic type A frames up to 256 bytes
 
 See `docs/firmware-architecture.md` for the data flow, the word formats, the time base and the open problems (SPI throughput in type A mode above all).

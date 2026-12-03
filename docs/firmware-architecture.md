@@ -38,6 +38,12 @@ Registers: `firmware/app/fpga_if.h` (ctrl, margin, FIFO level, id 0xA5, pause th
   * a tag frame is dropped when a reader pause starts within its first 4 bit cells, since the tag detector reacts to the reader's modulation up to about 30 us before the pause is confirmed.
 
   Result at x2: 31 to 42 CRC-ok card frames per activation, up from 22 to 29.
+
+  Fixed 2026-12-03 with a real payment card on the ACR122:
+  * **A reader end of frame:** the end of communication (logic 0 followed by Y) is one extra pause after a data bit 0, whether that bit was coded Y or Z. Only "Z after Y" was dropped before, so every frame ending in the bits 0 0 failed (e.g. the card's SELECT AID, an all-zero command).
+  * **Frame size:** frames are up to 260 bytes (FSD/FSC 256). Before, the card buffer held 4096 windows (56 bytes) and cut the card's 64-byte blocks.
+  * `test/test_frames_a.c` encodes 300 random reader and card frames (3 to 256 bytes) into the window stream and checks every byte; the old decoder fails 220 of them.
+  * Result without an earth connection: 22 of 22 C-APDUs and R-APDUs (chained answers of 101 bytes included), 90 of 90 reader and 90 of 90 card frames CRC ok.
 * **B reader:** the frame starts with a falling edge, the SOF low must last about 10 to 12 etu, the first falling edge after it starts the first character; characters (start 0, 8 data bits LSB first,
   stop 1) are sampled in the middle of every etu from the edge list; the frame ends at the rising edge after an EOF low of at least 9 etu.
 * **B tag:** SOF = at least 9 zeros and 2 ones in the ETU stream, then characters; a stop bit of 0 ends the frame. CRC_B is checked for both.

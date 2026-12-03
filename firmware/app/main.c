@@ -96,7 +96,7 @@ static void restart_time(void)
 static void on_frame(const pf_frame_t *f, void *user)
 {
     (void)user;
-    uint8_t b[14 + PF_MAXBYTES];
+    uint8_t b[15 + PF_MAXBYTES];
     size_t n = up_frame_payload(b, f->t, f->dir, f->type, f->flags, f->nbits, f->data, f->len);
     send_packet(UP_EVT_FRAME, b, n);
     n_frames++;

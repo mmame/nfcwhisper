@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define PF_MAXBYTES 64
+#define PF_MAXBYTES 260            /* ISO 14443-4 frames are up to 256 bytes (FSD/FSC 256) */
 enum { DIR_READER = 0, DIR_TAG = 1 };
 enum { PF_TYPE_A = 0, PF_TYPE_B = 1 };
 enum { FL_CRC_OK = 1, FL_PARITY_ERR = 2, FL_SHORT = 4, FL_FRAMING_ERR = 8, FL_TRUNCATED = 16, FL_NO_CRC = 32 };
@@ -15,7 +15,7 @@ typedef struct {
                                  * (type A: window index * 16, type B: from the sync words). 64 bit: 32 bit would wrap after 316 s. */
     uint8_t  dir, type, flags;
     uint16_t nbits;             /* number of data bits (without parity/framing bits) */
-    uint8_t  len;               /* number of bytes in data[] */
+    uint16_t len;               /* number of bytes in data[] */
     uint8_t  data[PF_MAXBYTES];
 } pf_frame_t;
 typedef void (*pf_cb)(const pf_frame_t *f, void *user);
@@ -30,13 +30,14 @@ uint16_t crc_a(const uint8_t *d, unsigned n);
 uint16_t crc_b(const uint8_t *d, unsigned n);
 
 /* ---- type A: per 16-sample window one reader bit (1 = carrier) and one tag bit; FIFO word 00: 7 windows {reader[6:0], tag[6:0]}, 01: gap of n idle windows ---- */
-#define A_MAXWIN 4096
+#define A_MAXWIN 18560             /* longest tag frame: 256 bytes * 9 bits * 8 windows + SOF and margin (was 4096 = 56 bytes: a real card's 64 byte blocks were cut) */
+#define A_MAXPAUSE 2400            /* reader pauses per frame (256 bytes * 9 bits + SOF and EOF) */
 typedef struct {
     pf_cb cb; void *user;
     uint64_t epoch;                    /* time of window 0 on the common time base (samples) */
     uint32_t win;                      /* index of the next window */
     /* reader */
-    bool r_active; uint32_t r_start, r_last_end; uint16_t r_np; uint32_t r_pause[512]; bool r_in_pause; uint32_t r_pause_start;
+    bool r_active; uint32_t r_start, r_last_end; uint16_t r_np; uint32_t r_pause[A_MAXPAUSE]; bool r_in_pause; uint32_t r_pause_start;
     /* tag */
     bool t_active; uint32_t t_start, t_last_tick; uint16_t t_n; uint8_t t_nticks; uint8_t t_ticks[A_MAXWIN];
 } a_dec_t;

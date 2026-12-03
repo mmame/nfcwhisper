@@ -64,9 +64,9 @@ bool up_rx_feed(up_rx_t *rx, uint8_t b)
     return true;
 }
 
-size_t up_frame_payload(uint8_t *out, uint64_t t, uint8_t dir, uint8_t type, uint8_t flags, uint16_t nbits, const uint8_t *data, uint8_t len)
+size_t up_frame_payload(uint8_t *out, uint64_t t, uint8_t dir, uint8_t type, uint8_t flags, uint16_t nbits, const uint8_t *data, unsigned len)
 {
-    up_put64(out, t); out[8] = dir; out[9] = type; out[10] = flags; up_put16(out + 11, nbits); out[13] = len;
-    if (len) memcpy(out + 14, data, len);
-    return 14u + len;
+    up_put64(out, t); out[8] = dir; out[9] = type; out[10] = flags; up_put16(out + 11, nbits); up_put16(out + 13, (uint16_t)len);
+    if (len) memcpy(out + 15, data, len);
+    return 15u + len;
 }
