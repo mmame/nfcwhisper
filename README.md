@@ -84,7 +84,7 @@ Resistors and decoupling capacitors are 0402, decoupling uses 1 uF
 * **Analog values only partly validated.** The analog values (22 pF coupling, 100 pF || 10 k detector load, gain 2 around VMID) were
   taken from the classic Proxmark3 Eagle schematic as a starting point. Type A sniffing and emulation work with them; type B (10 % ASK, BPSK subcarrier)
   was not yet tested on the bench. Check the values before ordering a new batch.
-* **Gain.** The automatic gain control uses x11, x4.3 and x2 (`docs/agc.md`). The lowest step is x1.47 (R25 4.7 k || 47 pF), stable, but next to a reader the card
+* **Gain.** The automatic gain control uses x11, x4.3 and x2 (`docs/agc.md`). The lowest step is x1.47 (R25 4.7 k || C77 47 pF), stable, but next to a reader the card
   side is too weak there, so it is a manual choice (`--gain 1`) for very strong fields where the ADC clips at x2.
 * **Coil.** The estimate (~2.9 uH, 0.98 ohm DC) comes from a simple Neumann-integral model without parasitics or the feed
   crossing. With 47 pF the tank would be at 13.56 MHz without parasitics; with typical 10 to 15 pF of parasitics a smaller

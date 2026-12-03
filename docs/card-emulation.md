@@ -142,7 +142,7 @@ test (`tb_top_sniffer.v`, `-DNEXP=46`) still matches the model bit for bit after
   (The first version used a text console with the lines `E`, `A`, `R`, `D`, `X`; it was replaced by the binary protocol.)
 
 * Field detection uses the RSSI input (`FIELD_ON_ADC`/`FIELD_OFF_ADC` in `main.c`, 1000 / 500 after the first measurements) and re-arms the pause detector when a field appears, because its idle baseline is taken
-  from the first samples after a re-arm. The AGC is off during emulation (`EMU_GAIN_IDX`, placeholder).
+  from the first samples after a re-arm. The AGC is off during emulation; the gain is fixed at x2 (`EMU_GAIN_IDX` 0, see *Gain during emulation*).
 * The firmware builds with the Pico SDK 2.2 and arm-none-eabi-gcc 12.3.1 without errors or warnings (2026-11-16, see `firmware/app/CMakeLists.txt`; 386904 bytes flash including the bitstream, 23380 bytes RAM).
 
 ## Open points / risks
@@ -185,3 +185,9 @@ After the rework (1 k / 47 pF low-pass in front of C30, 22 pF across R20, see `d
   The failed transfers were PC/SC errors ("card returned no valid response", "unable to connect"), and a shared connection competes with the Windows smart
   card service, which sends its own APDUs (CID and PIV AIDs, GET DATA 7F68). This is not analysed further.
 * No retuning of k was needed. Automatic k calibration in emulation is still open; the sniffer has it (`fl_calibrate` in `firmware/app/main.c`).
+
+## Gain during emulation (2026-12-03)
+
+The emulation used gain index 1 (`EMU_GAIN_IDX`), which was x1 and oscillated; the results above were measured that way. After the R25 rework index 1 is x1.47 and
+stable (`docs/agc.md`), but the reader then found the emulated card in only 79 of 299 polls. With index 0 (x2): **322 of 322 detections** in 15 s, and ISO-DEP end to
+end 29 of 30 APDUs byte for byte correct (the one failure was a PC/SC connect error), median round trip 141 ms. `EMU_GAIN_IDX` is now 0 (x2).

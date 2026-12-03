@@ -70,7 +70,7 @@ Scope measurements (DHO924S) with the board sniffing on an ACR122 antenna, card 
 * Rework done on the prototype:
   * **1 k in series between `DET_OUT` and C30, plus 47 pF to GND** (RC low-pass, about 3.4 MHz): the ripple at `OPA_INP` drops from 0.37 to 0.10 Vpp.
   * **22 pF across R20** (x2 feedback): x2 is stable, with a clean 0.3 to 0.55 Vpp carrier at `OPA_OUT`.
-  * x1 still oscillated. Later fix: R25 (0 ohm) replaced by **4.7 k with 47 pF in parallel**: x1.47, stable; the AGC does not use it (card side too weak next to a reader, `docs/agc.md`).
+  * x1 still oscillated. Later fix: R25 (0 ohm) replaced by **4.7 k with 47 pF (C77) in parallel**: x1.47, stable; the AGC does not use it (card side too weak next to a reader, `docs/agc.md`).
 * For a next PCB revision: put the low-pass on the board, and either compensate every gain (a small capacitor across each feedback resistor) or move the
   multiplexer to the input side of the stage. A series resistor between `OPA_INN` and the multiplexer common pin is untested.
 * **Grounding:** while sniffing, the board disturbs the reader-card link unless its GND has an earth connection (here the ground clip of a scope probe):
@@ -148,6 +148,6 @@ The USB-C connector is fixed at the right edge centre (rotation 90; the orientat
 (The list from the design phase is done: routed, USB-C orientation and footprints confirmed by the prototype, C43 / C44 decided, input capacitors placed, BOOTSEL switch SW2 fixed (schematic / layout error, 2026-12-03), stack-up, JLCPCB part classes and netlist checked (2026-12-03), gateware and firmware run on the board.)
 
 1. Antenna tuning: not needed for now (works as built with plenty of signal); optional later (measure the coil, adjust C43 / C76).
-2. Gain stage: the lowest step is now x1.47 (R25 4.7 k || 47 pF instead of 0 ohm, 2026-12-03) and stable; next to a reader the card side is too weak at x1.47,
+2. Gain stage: the lowest step is now x1.47 (R25 4.7 k || C77 47 pF instead of 0 ohm, 2026-12-03) and stable; next to a reader the card side is too weak at x1.47,
    so the AGC stays at x2 (`docs/agc.md`). A lower gain without losing the card side would need a different stage design.
 3. Type B sniffing on the bench.

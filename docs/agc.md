@@ -19,7 +19,7 @@
    thresholds (registers 5 and 6): `drop_on_reg = (30 * gain + 20) / 4`, `drop_off_reg = (15 * gain + 10) / 4` (values used in the model, to be confirmed).
 
 **Lowest gain step (2026-12-03):** with R25 = 0 ohm the stage was x1 and oscillated (about 0.7 Vpp near 21 MHz, see `docs/design-notes.md`, board rework). R25 is now
-4.7 k with 47 pF in parallel (compensated like x2: 4.7 k x 47 pF = 10 k x 22 pF), which gives **x1.47, stable** (raw capture of the idle carrier: 1 to 11 counts standard
+4.7 k with 47 pF (C77) in parallel (compensated like x2: 4.7 k x 47 pF = 10 k x 22 pF), which gives **x1.47, stable** (raw capture of the idle carrier: 1 to 11 counts standard
 deviation, no tone, the same as x2 and x4.3). But next to the ACR122 the card answers are then mostly lost: with a physical card, x2 decoded 12 of 12 R-APDUs in every
 run, x1.47 0 of 12 in three of four runs (the reader side was perfect at both gains, the ADC did not clip). Close to a reader the RSSI is saturated, so the AGC would
 always choose x1.47; `agc.c` therefore still stops at x2 (`AGC_POS_LAST`). x1.47 stays available as a manual gain (`--gain 1`) for very strong fields where the ADC clips at x2.

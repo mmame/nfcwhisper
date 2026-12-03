@@ -43,7 +43,7 @@ static emu_t emu; static bool field_on = false;
 #define FIELD_OFF_ADC  500
 #define EMU_FL_K        3     /* offset of the field-locked sampling (gateware/rtl/fl_sampler.v), calibrated on this board with the raw capture: the idle carrier is flat at the top of the ADC range */
 #define EMU_DETUNE      0     /* detune switch during emulation: lowers the field amplitude at the ADC (clipping at gain x1 makes the subsampled pause detector phase dependent); experiment */
-#define EMU_GAIN_IDX    1     /* fixed gain index during emulation (the AGC is off); placeholder, to be tuned on hardware */
+#define EMU_GAIN_IDX    0     /* fixed gain index during emulation (the AGC is off): x2. Measured 2026-12-03 on the ACR122: x2 322 of 322 detections, x1.47 (index 1) 79 of 299 */
 static const uint16_t gain_x10[4] = { 20, 10, 43, 110 };      /* gain index = GAIN_A | GAIN_B << 1: x2 (power-up default), x1, x4.3, x11 */
 
 /* control register value without the pulse bits */
