@@ -32,9 +32,8 @@ Anything that depends on the analogue behaviour (frame delay, modulation depth, 
   0402 footprint and is a basic part, a parallel resistor can be added.
 * Voltage on `ANT_P`: next to a reader the resonant coil can reach well above 10 V peak. The FETs (50/60 V) tolerate it; the existing clamps (D3/D5/D6, D7/D8) protect the
   detector and comparator inputs only. A limiter directly at the antenna would need to be added if the bench shows trouble.
-* **PCB:** the parts exist only in the schematic. In EasyEDA use "Update PCB from schematic", place `Q1`, `Q2`, `R49`..`R52` next to `AE1` (the coil, short loop, outside the coil
-  copper-free zone), route `LOAD_MOD` from pin 126 and re-run DRC. The existing routing is not touched by the schematic change (the parts are new). `manufacturing/RFIdSniffer_BOM.csv`
-  already lists the new parts; the CPL/Gerbers do not.
+* **PCB:** `Q1`, `Q2`, `R49`..`R52` are placed next to `AE1` and `LOAD_MOD` is routed from pin 126; they are in the BOM, placement file and Gerbers in `manufacturing/`
+  (export of 2026-12-03).
 
 ### Switched tuning capacitor (schematic page 6, added 2026-11-15, in the PCB since the layout update)
 

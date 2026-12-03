@@ -30,6 +30,6 @@ The Proxmark3 name and trademarks belong to their owners. This is an independent
 
 * ISO/IEC 14443-2/-3/-4 describe the radio and protocol layers implemented here.
 * AGM Micro (FPGA family AG10K, datasheets and the community AgmPill/MegaPill boards documented by xjtuecho),
-  Raspberry Pi (RP2040, Pico SDK) and the other part makers named in `manufacturing/NFCwhisper_BOM.csv`
+  Raspberry Pi (RP2040, Pico SDK) and the other part makers named in `manufacturing/BOM_Board1_PCB1_2026-12-03.xlsx`
   (data sheets used as references only).
 * The schematic and the PCB were made with EasyEDA Pro; the parts come from the LCSC/JLCPCB library.
