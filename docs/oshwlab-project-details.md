@@ -17,13 +17,13 @@ NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and
 
 - **Passive only:** no field generation, no reader mode. Power comes from USB-C.
 - **PCB antenna:** 4-turn rectangular spiral, ID-1 card size, tuned with two 0402 capacitors.
-- **Analog front end:** diode envelope detector, COS2353SR op-amp stage (VMID buffer and gain), 74HC4052 gain select (x1, x2, x4.3, x11), RSSI tap, field comparator, separately filtered analog supply.
+- **Analog front end:** diode envelope detector, COS2353SR op-amp stage (VMID buffer and gain), 74HC4052 gain select (x1.47, x2, x4.3, x11), RSSI tap, field comparator, separately filtered analog supply.
 - **10-bit ADC:** MS9280 at 13.56 MS/s, parallel to the FPGA, optional oversampling (27.12 MS/s with two samples averaged; an experimental 40.68 MS/s mode above the datasheet maximum). The datasheet gives about 7.7 effective bits at a 2 V span.
-- **FPGA:** AGM AG10KL144 (10K LUT, LQFP-144). Sniffer for type A and B, type A card emulation and the oversampling modes use 3645 of 10960 LUTs (33 %). The RP2040 loads the bitstream at every power-up (passive serial, 335 kB, about 270 ms), so no configuration flash is needed.
+- **FPGA:** AGM AG10KL144 (10K LUT, LQFP-144). Sniffer for type A and B with field locked sampling, type A card emulation and the oversampling modes use about 4800 of 10960 LUTs (gateware version 10). The RP2040 loads the bitstream at every power-up (passive serial, 335 kB, about 270 ms), so no configuration flash is needed.
 - **RP2040:** USB device, gain control, ISO-DEP card side, FPGA configuration and the SPI link to the FPGA.
 - **USB protocol and host tools:** one CDC port with a binary protocol (no text console); a Python tool sniffs, annotates frames, reassembles APDUs with named commands and status words (ISO 7816-4, EMV, DESFire), writes PCAP for Wireshark, decodes recordings and emulates a card.
 - **Card emulation (type A):** load modulator with two back-to-back 2N7002, frame delay and bit level in the gateware, ISO 14443-4 and APDUs over USB.
-- **Manufacturing friendly:** 4 layers, 0402 passives, GND via stitching, mostly JLCPCB basic parts, BOM and CPL included.
+- **Manufacturing friendly:** 4 layers, 0402 passives, GND via stitching, mostly JLCPCB basic parts, BOM and placement file included.
 
 ## Block diagram
 
@@ -36,7 +36,7 @@ NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and
 | Board | 171.2 x 54 mm, 4 layers, corner radius 3.18 mm |
 | Carrier | 13.56 MHz, ISO/IEC 14443 type A (106 kbit/s) and B |
 | ADC | MS9280, 10 bit (about 7.7 effective bits per datasheet at 2 V), 13.56 MS/s, optional 27.12 MS/s averaging (35 MS/s maximum) |
-| FPGA | AGM AG10KL144, 3645 of 10960 LUTs, 1766 registers |
+| FPGA | AGM AG10KL144, about 4800 of 10960 LUTs (gateware version 10) |
 | MCU | RP2040 with W25Q16 QSPI flash |
 | Antenna | 4-turn PCB spiral, about 2.9 uH (model estimate), C43 6.8 pF (C44 not fitted), switched capacitor C76 |
 | Power | USB-C 5 V; AMS1117 regulators for 3.3 V, 1.2 V (FPGA core) and 2.5 V (PLL) |
@@ -68,11 +68,11 @@ NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and
 Everything is in the GitHub repository: <https://github.com/mmame/nfcwhisper>
 
 - EasyEDA Pro project `NFCwhisper.eprj2` (schematic and PCB)
-- `manufacturing/`: Gerber zip, BOM, CPL, design rules
+- `manufacturing/`: Gerber zip, BOM, placement file, design rules
 - `gateware/`: Verilog sources, simulation, AGM Supra scripts, bitstreams
 - `firmware/`: RP2040 sources (gain control, ISO-DEP card side, FPGA configuration, USB protocol)
 - `tools/nfcwhisper/`: Python host tools (sniff, APDU decoding, PCAP export, card emulation), protocol in `docs/usb-protocol.md`
-- `docs/`: design notes, gateware and firmware plans, card emulation, images
+- `docs/`: design notes, card emulation, AGC, USB protocol, images (and the planning documents of the design phase)
 
 ## Licence
 
