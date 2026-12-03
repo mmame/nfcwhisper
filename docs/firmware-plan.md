@@ -1,5 +1,7 @@
 # Gateware / firmware plan and hardware fit check
 
+> **Historical document** (design phase, before the hardware existed): kept for the reasoning. The current state is in the main `README.md`, `gateware/README.md` and `docs/firmware-architecture.md`.
+
 Scope: **passive sniffing only** of ISO/IEC 14443 type A and B (card <-> reader eavesdropping, no field, no modulation, no
 simulation). This document compares what the Proxmark3 does for this with what this board provides, and derives the
 gateware/firmware work and a few hardware questions.

@@ -141,15 +141,14 @@ The coil zone (x < 85.6 mm) must carry no copper pours or parts on any layer.
 `hardware/eda-scripts/placement/place.py`: simulated annealing on bounding boxes derived from pad geometry; cost = weighted half-perimeter
 wire length (GND ignored, supplies low weight, analog/clock nets high), attraction of decoupling caps to their pins, soft
 anchors for the big ICs, large penalty for overlaps and for the coil zone. Several seeds were run; seed 53 was applied.
-The USB-C connector is fixed at the right edge centre (rotation 90, its orientation is an assumption).
+The USB-C connector is fixed at the right edge centre (rotation 90; the orientation is confirmed by the prototype).
 
 ## Open points / next steps
 
-1. Route (4 layers), GND/3V3 planes only in the electronics zone, keep the coil zone free on all layers.
-2. Check the USB-C orientation and the footprints (U.FL, RP2040, FPGA exposed pads), 3D check.
-3. Fix C43/C44 after measuring the coil (decided for now: C43 6.8 pF, C44 not fitted, plus the switched capacitor C76; see the tuning budget in `docs/card-emulation.md`).
-4. Input capacitors: U10 (VBUS) and U2 (+3V3) got a 10 uF cap each (C56, C57) next to the AMS1117 input; the PCB parts still have to be placed.
-4. Gateware: ADC sampling, thresholds/edge detection for ISO 14443A (106 kbit/s Miller / Manchester + 847.5 kHz subcarrier)
-   and B (BPSK subcarrier), SPI read-out; RP2040: programming/debug link and SPI master for the AGRV2KL48, USB device protocol.
-5. Review the JLCPCB class of MS9280, COS2353SR and the pin headers; look for Basic alternatives for the Extended parts.
-6. Re-run "Update PCB from schematic" once to clear the netlist note (the reset button was removed from both sides by hand).
+(The list from the design phase is done: routed, USB-C orientation and footprints confirmed by the prototype, C43 / C44 decided, input capacitors placed, BOOTSEL switch SW2 fixed (schematic / layout error, 2026-12-03), gateware and firmware run on the board.)
+
+1. Tune the antenna (measure the coil, adjust C43 / C76) for more range and margin.
+2. Gain stage: x1 oscillates (the AGC stops at x2, `docs/agc.md`); a fix or a lower gain step would help very close to strong readers.
+3. Review the JLCPCB class of MS9280, COS2353SR and the pin headers; look for Basic alternatives for the Extended parts.
+4. Type B sniffing on the bench.
+5. Re-run "Update PCB from schematic" once to clear the netlist note (the reset button was removed from both sides by hand).

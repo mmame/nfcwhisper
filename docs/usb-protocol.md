@@ -7,7 +7,7 @@ The device is operated only through tools; there is no text console. It shows up
 | | |
 |---|---|
 | Vendor ID | `0x2E8A` (Raspberry Pi) |
-| Product ID | `0x117A` (**placeholder**, to be replaced by the PID that Raspberry Pi assigns, see https://github.com/raspberrypi/usb-pid; set `NFCWHISPER_USB_PID` in `firmware/app/CMakeLists.txt`) |
+| Product ID | `0x119B` (**requested from Raspberry Pi, not confirmed yet**, see https://github.com/raspberrypi/usb-pid; until the assignment it may still change. Set `NFCWHISPER_USB_PID` in `firmware/app/CMakeLists.txt` and `USB_PID` in `tools/nfcwhisper/nfcwhisper/device.py`. Firmware before 2026-12-03 used the placeholder `0x117A`, which belongs to another product; the host tool does not look for it (on Windows the product string is not visible either), so update such a board once with `nfcwhisper --port COMx flash ...`) |
 | Manufacturer / product string | `NFCwhisper` / `NFCwhisper` |
 | Serial number string | unique ID of the RP2040 flash chip (16 hex digits) |
 

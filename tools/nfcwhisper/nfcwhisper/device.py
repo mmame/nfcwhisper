@@ -7,7 +7,7 @@ from typing import Iterator, Optional
 from . import protocol as P
 
 USB_VID = 0x2E8A
-USB_PID = 0x117A            # placeholder, to be replaced by the PID assigned by Raspberry Pi (docs/usb-protocol.md)
+USB_PID = 0x119B            # requested from Raspberry Pi, not confirmed yet (docs/usb-protocol.md)
 PRODUCT = "NFCwhisper"
 
 

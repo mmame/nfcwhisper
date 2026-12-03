@@ -1,5 +1,7 @@
 # Gateware specification (draft)
 
+> **Historical document** (design phase, before the hardware existed): kept for the reasoning. The current state is in the main `README.md`, `gateware/README.md` and `docs/firmware-architecture.md`.
+
 Target: GW1NZ-LV1QN48 (see `design-notes.md` for pins). Passive sniffing of ISO/IEC 14443 A and B only.
 
 This draft is derived from reading the Proxmark3 gateware (`hi_iso14443a.v` completely, `hi_reader.v` the

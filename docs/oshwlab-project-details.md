@@ -4,7 +4,7 @@
 
 NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and B). It listens **passively** to the communication between a card and a reader and forwards the decoded frames of both sides to a PC over USB-C, where the tools explain them (ISO 14443-3 and -4) and reassemble named APDUs. It can also answer a real reader as a **type A card** (load modulation, APDUs handled on the PC). The board never generates an RF field and has no reader mode. The PCB itself is the antenna: a 4-turn spiral coil in ID-1 format.
 
-> **Status: prototype stage.** Schematic, 4-layer PCB, gateware and firmware are complete and simulated, and the manufacturing files are exported. **Nothing has been built or measured yet.** All analog values are first guesses that need the bench.
+> **Status: first prototype built and working.** Type A sniffing (22 of 22 APDU exchanges of a payment card captured with correct CRCs) and type A card emulation (321 of 321 detections by the reader) run on the board. Type B sniffing is implemented but not yet tested on the bench.
 
 ## What it is for
 
@@ -47,20 +47,20 @@ NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and
 | Area | State |
 |---|---|
 | Schematic | done, 6 pages |
-| PCB | placed and routed by hand, EasyEDA DRC clean |
-| Manufacturing files | Gerber, BOM and CPL (JLCPCB format) exported, **not ordered yet** |
-| Gateware | simulated bit-exactly against Python models, routed in AGM Supra, never ran on hardware |
-| Firmware | written, partly unit-tested on the PC, builds with the Pico SDK 2.2, not run on hardware |
-| USB protocol and host tools | specified, implemented (C and Python), 22 tests without hardware; not tried with a real device or real recordings |
-| Analog values | first guesses, to be tuned with a NanoVNA or LC meter and a real reader |
+| PCB | routed, EasyEDA DRC clean (2026-12-03) |
+| Manufacturing files | Gerber, BOM and placement file (JLCPCB format), export of 2026-12-03 with the changes found on the prototype |
+| Gateware | version 10, runs on the board (sniffer type A, card emulation type A); type B sniffing checked in the Verilog simulation only |
+| Firmware | Pico SDK 2.2, runs on the board |
+| USB protocol and host tools | binary protocol, Python tool: sniffing with APDU decoding and automatic stop, PCAP / JSON, card emulation, firmware update over USB; tried on the board |
+| Analog values | type A works with the current values; antenna not tuned yet |
 
 ### Known risks and open points
 
-- **Antenna tuning:** the coil resonance (about 17 MHz for sniffing and about 16 MHz with the switched capacitor in, in the model) is an estimate. Measure the coil and adjust C43 and C44.
-- **FPGA configuration mode:** MSEL is strapped to 000 (passive serial). This follows the Cyclone III convention and is not confirmed by an AGM table.
+- **Antenna tuning:** not tuned yet (C43 6.8 pF, switched capacitor C76 as designed); it works, range and margin may improve.
+- **Gain:** the gain stage oscillates at x1, so the automatic gain control stops at x2; very close to a strong reader the ADC can clip at x2.
+- **BOOTSEL switch SW2:** was a hard short on the first prototype (schematic / layout error); fixed in the current design files (2026-12-03). The bootloader can also be reached over USB without a button.
 - **No debug header:** neither JTAG nor SWD is on the board. USB is the only link.
-- **USB product ID:** PID `0x117A` (vendor ID 0x2E8A) is a placeholder until the PID requested from Raspberry Pi is assigned.
-- **Type B (10 % ASK, BPSK):** best effort, needs tuning with this ADC and coil.
+- **USB product ID:** PID `0x119B` (vendor ID 0x2E8A) is requested from Raspberry Pi, not confirmed yet.
 - Check the pad rotation of the ICs in the JLCPCB assembly preview.
 
 ## Files

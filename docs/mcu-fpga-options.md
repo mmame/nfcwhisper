@@ -1,5 +1,7 @@
 # Options for the FPGA/MCU part (comparison, 2026-11-14)
 
+> **Historical document** (design phase, before the hardware existed): kept for the reasoning. The current state is in the main `README.md`, `gateware/README.md` and `docs/firmware-architecture.md`.
+
 Trigger: the gateware (`gateware/`) functionally works in simulation but `top_sniffer` does not place in the GW1NZ-LV1 (LUT4 1038 of 1152, 90 %),
 and the type B tag demodulator is still missing. Three ways forward are compared. Nothing in the schematic was changed.
 

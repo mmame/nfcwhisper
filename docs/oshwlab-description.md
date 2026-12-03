@@ -55,26 +55,25 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 | MCU | RP2040 with W25Q16 QSPI flash |
 | Antenna | 4-turn PCB spiral, about 2.9 uH (model estimate), tuned with C43 6.8 pF (C44 not fitted) and a switched capacitor C76 |
 | Power | USB-C, 5 V; AMS1117 for 3.3 V, 1.2 V (FPGA core) and 2.5 V (PLL) |
-| Estimated current | about 120 to 320 mA from USB (estimate, to be measured) |
+| Estimated current | about 120 to 320 mA from USB (estimate, not measured) |
 
 ## Project status (honest version)
 
-**Prototype stage: the files are complete, nothing has been built or measured yet.**
+**First prototype built and working** (2026-12-03).
 
-* Schematic (6 pages) is complete. The 4-layer PCB is placed and routed by hand, and the EasyEDA DRC is clean.
-* Gerbers, BOM and CPL (JLCPCB format) are exported but **not ordered yet**.
-* The FPGA gateware is simulated bit-exactly against Python models and routed in AGM Supra, but never ran on hardware.
-* The RP2040 firmware is written and partly unit-tested on the PC, and builds with the Pico SDK 2.2 (not run on hardware).
-* The USB protocol and the Python host tools are written and tested against the C framing code and a simulated firmware (22 tests). They were **not** tried with a real device or with real recordings.
-* Every analog value (tuning, thresholds, detector time constant, gain) is a first guess. Expect to tune with a NanoVNA or LC meter and a real reader.
+* Sniffing type A works on the board: with a physical payment card on a desktop reader (ACR122), 22 of 22 APDU exchanges were captured with correct CRCs and decoded to named commands.
+* Card emulation type A works: the reader detected the emulated card in 321 of 321 polls; ISO-DEP exchanges with chained APDUs up to 200 bytes run end to end.
+* Gateware (version 10) and firmware (Pico SDK 2.2) run on the board; the Python host tool sniffs, decodes APDUs, writes PCAP / JSON, emulates a card and updates the firmware over USB.
+* Type B sniffing is implemented (checked in the Verilog simulation only) but not yet tested on the bench.
+* Schematic (6 pages) and the 4-layer PCB are complete, the EasyEDA DRC is clean; the manufacturing files in `manufacturing/` are the export of 2026-12-03 (with the changes found on the prototype).
 
 ### Known risks and open points
 
-* **Antenna tuning:** the coil resonance (about 17 MHz for sniffing and about 16 MHz with the switched capacitor in, in the model) is an estimate. Measure the coil and adjust C43/C44.
-* **FPGA configuration mode:** the MSEL pins are strapped to 000 (passive serial). This follows the Cyclone III convention and is not confirmed by an AGM table.
+* **Antenna tuning:** the antenna was not tuned yet (C43 6.8 pF, switched capacitor C76 as designed). It works; range and margin may improve with tuning.
+* **Gain:** the gain stage oscillates at x1, so the automatic gain control stops at x2; very close to a strong reader the ADC can clip at x2.
+* **BOOTSEL switch SW2:** was a hard short on the first prototype (schematic / layout error); fixed in the current design files (2026-12-03). The bootloader can also be reached over USB (`nfcwhisper bootsel` / `flash`) without a button.
 * **No debug header:** neither JTAG nor SWD is on the board. USB is the only link.
-* **USB product ID:** the PID `0x117A` (vendor ID 0x2E8A, Raspberry Pi) is a placeholder until the PID requested from Raspberry Pi is assigned.
-* **Type B (10 % ASK, BPSK):** best effort. It needs tuning with this ADC and coil.
+* **USB product ID:** `0x119B` (vendor ID 0x2E8A, Raspberry Pi) is requested, not confirmed yet.
 * The pad rotation of the ICs should be checked in the JLCPCB assembly preview.
 
 ## Licence

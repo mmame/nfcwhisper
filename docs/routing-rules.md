@@ -1,6 +1,6 @@
 # Routing rules (PCB, 4 layers, JLCPCB)
 
-Status 2026-11-14: placement done; nothing routed yet.
+Status: routed, EasyEDA DRC clean (2026-12-03). The rules below were written before routing (2026-11-14) and were used for it.
 
 ## Stack-up and layer use
 

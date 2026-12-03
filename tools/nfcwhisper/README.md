@@ -7,7 +7,7 @@ Python tools for the NFCwhisper sniffer / card emulator. The device has no text 
 
 | Command | |
 |---|---|
-| `nfcwhisper ports` | list NFCwhisper devices (USB VID `0x2E8A`, PID `0x117A` = placeholder until the assigned PID is known) |
+| `nfcwhisper ports` | list NFCwhisper devices (USB VID `0x2E8A`, PID `0x119B`, requested from Raspberry Pi, not confirmed yet; a board with firmware older than 2026-12-03 has the placeholder PID `0x117A`: update it once with `nfcwhisper --port COMx flash ...`) |
 | `nfcwhisper info` | protocol, firmware and FPGA versions, features, board id |
 | `nfcwhisper status` | state, gain, FIFO level, overflows, protocol evidence counters, RSSI |
 | `nfcwhisper bootsel` | reboot the RP2040 into its USB bootloader (BOOTSEL command, or the 1200 baud touch if the firmware does not answer); no button needed |

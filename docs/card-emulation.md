@@ -4,8 +4,8 @@ Scope: the board can also answer a reader as a type A tag up to the APDU layer. 
 that the host computes. **Reader mode (field generation) is out of scope**: the board still never generates a field; the power comes from USB, the reader's field is only
 the clock and the carrier that is load-modulated.
 
-Status: gateware and firmware logic are tested in simulation and on the PC; the circuit is drawn (schematic page 6) but not placed or routed, and nothing has run on hardware.
-Anything that depends on the analogue behaviour (frame delay, modulation depth, field thresholds) is a first guess that needs the bench.
+Status (2026-12-03): **runs on the board.** An ACR122 detects the emulated card in 321 of 321 polls and runs ISO-DEP sessions with chained APDUs; see *First hardware results*
+and the sections after it. The design sections below were written before the hardware existed; where the bench changed something, the later sections say so.
 
 ## Architecture
 
@@ -138,31 +138,28 @@ test (`tb_top_sniffer.v`, `-DNEXP=46`) still matches the model bit for bit after
 * **S(WTX)**: after a complete C-APDU the engine sends S(WTX) (WTXM 10) when the host has not answered after 40 % of FWT (31 ms for FWI 8), then every 40 % of FWT x WTXM (about 310 ms),
   restarted by the reader's S(WTX) response, until `R` arrives. The host can therefore take arbitrarily long, as long as the reader accepts WTX (readers may cap the total).
 * ATS: `05 75 00 80 00` = 64 byte frames, 106 kbit/s only, FWI 8, no CID/NAD. Frames to the reader are limited to the reader's FSD and 125 bytes by the hardware buffer.
-* USB console protocol (text lines):
+* USB: binary protocol (`EMU_START` / `EMU_STOP`, C-APDU events, R-APDU command; `docs/usb-protocol.md`); from the command line `nfcwhisper emulate <uid> [--atqa] [--sak] [--response]`.
+  (The first version used a text console with the lines `E`, `A`, `R`, `D`, `X`; it was replaced by the binary protocol.)
 
-      E 04a1b2c3 [0400] [20]     start: UID (4 or 7 bytes), optional ATQA as sent on the air (low byte first), SAK (default 20)
-      A 00a4040007a0000002471001  C-APDU received from the reader (complete, chained blocks reassembled)
-      R 9000                      R-APDU for the pending command
-      D                           reader gone / deselected
-      X                           stop
-
-* Field detection uses the RSSI input (`FIELD_ON_ADC`/`FIELD_OFF_ADC` in `main.c`, placeholders) and re-arms the pause detector when a field appears, because its idle baseline is taken
+* Field detection uses the RSSI input (`FIELD_ON_ADC`/`FIELD_OFF_ADC` in `main.c`, 1000 / 500 after the first measurements) and re-arms the pause detector when a field appears, because its idle baseline is taken
   from the first samples after a re-arm. The AGC is off during emulation (`EMU_GAIN_IDX`, placeholder).
-* The firmware builds with the Pico SDK 2.2 and arm-none-eabi-gcc 12.3.1 without errors or warnings (2026-11-16, see `firmware/app/CMakeLists.txt`; 386904 bytes flash including the bitstream, 23380 bytes RAM); not run on hardware.
+* The firmware builds with the Pico SDK 2.2 and arm-none-eabi-gcc 12.3.1 without errors or warnings (2026-11-16, see `firmware/app/CMakeLists.txt`; 386904 bytes flash including the bitstream, 23380 bytes RAM).
 
 ## Open points / risks
 
-* Everything analogue (see above) and the real behaviour of the pause detector at the strong field close to a reader (gain, thresholds, clipping).
-* Load modulation depth and its effect on the sniffer's own detector while emulating (the detector sees the tag's own modulation; the receiver is masked while the tag transmits).
+(Written before the hardware; the state after the bench tests is in the sections below.)
+
+* Pause detector at the strong field close to a reader: solved by field locked sampling (see below); clipping at very short distance remains possible.
+* Load modulation depth (R49 330 ohm) works with the ACR122; not optimised.
 * Readers that probe with bit oriented anticollision or send PPS with a higher bit rate are not served.
-* Compatibility test with real readers (phone, PC/SC reader) is outstanding.
+* Compatibility: tested with an ACR122 (PC/SC); phones and other readers are not tested yet.
 
 ## First hardware results (2026-12-02, first board, lying on an ACR122)
 
 What ran on real hardware for the first time:
 
 * **RP2040, flash, USB:** the firmware boots, enumerates as a CDC port, answers INFO/STATUS. The BOOTSEL command and `nfcwhisper flash` (BOOTSEL command, UF2 copy, wait for the port) work without any button.
-* **BOOTSEL switch SW2 was a hard short** (QSPI_SS read low in every pad configuration, with the 10 k pull-up on top): the ROM entered the USB bootloader on every reset and never started the application, whatever was in flash. The switch was removed; SW2's pin assignment in the schematic (BOOT_SW on pins 1/3, GND on pins 2/4) has to be checked against the TS-1187A pairing before the next revision (SW1/RUN had the same wiring). Without the switch the BOOTSEL command (or the 1200 baud touch) is the way into the bootloader; a blank flash enters it by itself.
+* **BOOTSEL switch SW2 was a hard short** (QSPI_SS read low in every pad configuration, with the 10 k pull-up on top): the ROM entered the USB bootloader on every reset and never started the application, whatever was in flash. The switch was removed; Cause: a schematic / layout error; fixed in the design files on 2026-12-03. Without the switch the BOOTSEL command (or the 1200 baud touch) is the way into the bootloader; a blank flash enters it by itself.
 * **FPGA configuration (passive serial):** works with every byte **bit-reversed again** relative to the stored `.rbf` (MSB first), at 10 MHz and 1 MHz; without that nSTATUS dropped after the first 64 bytes. `fpga_configure()` does this now; FPGA id 0xA5, gateware version 10 read back over SPI. Diagnostic command: `nfcwhisper fpgacfg [--khz N] [--reverse] [--idle-high]` (reports bytes accepted before an error and the pin levels).
 * **Field detection:** RSSI (GPIO29) is about 2122 (steady, saturated) with the ACR122 field on and decays to about 12 in roughly a second when it goes off. The placeholder thresholds in `main.c` (120 / 60) therefore work for "on" but release late; a threshold near 1000 / 500 would be better. The ADC clip counter reads 15 (clipping) at gain index 1 with the board on the reader.
 * **Reader requests are seen:** the type A pause counter saturates and the emulation core goes idle -> ready (state 1) on every REQA.
