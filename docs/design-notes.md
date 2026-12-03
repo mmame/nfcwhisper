@@ -73,6 +73,9 @@ Scope measurements (DHO924S) with the board sniffing on an ACR122 antenna, card 
   * x1 still oscillates. The firmware never selects it in sniff mode (`firmware/agc/agc.c`, `AGC_POS_LAST`).
 * For a next PCB revision: put the low-pass on the board, and either compensate every gain (a small capacitor across each feedback resistor) or move the
   multiplexer to the input side of the stage. A series resistor between `OPA_INN` and the multiplexer common pin is untested.
+* **Grounding:** while sniffing, the board disturbs the reader-card link unless its GND has an earth connection (here the ground clip of a scope probe):
+  without it the ACR122 loses the card in most activations, with it 8 of 8 complete. Likely cause: common-mode noise of the board's digital activity on
+  GND, which includes the sniffer coil. To try: an earth wire, a ferrite on the USB cable, more decoupling or a ground plane split near the antenna.
 * Result with the rework: reader frames decode completely (every frame CRC ok). Card frames give 12 to 40 CRC-ok frames per activation, depending on gain and
   phase (x2 reliably 12 to 23; x4.3 and x11 about 40 in 4 of 6 runs).
 

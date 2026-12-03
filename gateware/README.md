@@ -244,3 +244,24 @@ The two select lines of the gain multiplexer (74HC4052, `GAIN_A` / `GAIN_B`, dri
   counters. Register 42 trigger 4 = end of a reader frame seen by the sniffer's type A detector. Triggers 5 and 6 (frame end with at least 6 / 14 pauses) never
   fired on the board; the cause was not found.
 * All top level tests pass (`tb_top_sniffer` 46 words, 0 errors; `tb_top_emu` 0 errors; `tb_top_sniffer_b` ok). Supra: 4813 LUTs, Fmax 91.2 MHz in the 81 MHz domain.
+
+## Field locked sampling: phase filter (2026-12-03, gateware version 10 unchanged)
+
+`rtl/fl_sampler.v` followed the comparator edge as soon as two successive edges agreed. While the slow drift between the local clock and the reader
+carrier crosses the boundary between two of the six phases, the comparator jitter gives a mix of both, and the sample point flickered between them.
+Raw captures (register 43 long post delay, trigger 4) showed what that does: a level step of about 170 codes with spikes 16 samples apart, which the
+tag detector takes for card subcarrier, 2 to 3 bit cells before a card answer. The firmware decoded the answer with extra bits or not at all.
+
+Now a filter decides the phase: a counter (direction + 8 bit magnitude) counts up for edges later than the current phase and down for earlier ones;
+edges at the current phase pull it back toward 0. At 255 (parameter `HYST`, 19 us of consistent edges) the phase moves one step in that direction.
+
+* A first version with plain hysteresis around the current phase locked onto outliers and broke the card emulation (97 of 272 detections). Its
+  successor, a signed counter, made the router fail ("None dedicated carry chain"), hence direction + magnitude.
+* `sim/tb_fl_sampler.v` now adds +-1.5 ns comparator jitter and counts back-and-forth changes of the phase: the old sampler fails, the new one has 0
+  (with `HYST` 16 there; the test's carrier offset is large so that the beat is fast). All top level tests pass.
+* Supra: 4800 LUTs, Fmax 86.3 MHz in the 81 MHz domain.
+* On the board, with the scope ground clip on the board GND (see below):
+  * sniffing: 8 of 8 activations complete, 41 to 47 CRC-ok card frames per activation, 191 of 208 presence checks answered;
+  * card emulation: 321 of 321 detections, 45 of 50 APDU exchanges (the failures are PC/SC errors).
+* Without an earth connection of the board GND, the sniffing board disturbs the reader: the ACR122 loses the card in most activations, both with
+  field locked sampling and with oversampling (2 of 5 complete).
