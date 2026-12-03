@@ -281,7 +281,7 @@ def main(argv=None):
     fl.set_defaults(fn=cmd_flash)
     sn = sub.add_parser("sniff", help="listen to a reader and a card, print the frames, optionally write PCAP / JSON lines")
     sn.add_argument("--mode", choices=sorted(P.MODES), default="a", help="a, b, dual (both at the same time), auto (dual with automatic choice of the tag side)")
-    sn.add_argument("--gain", default="auto", help="auto or an index 0..3 (x2, x1, x4.3, x11)")
+    sn.add_argument("--gain", default="auto", help="auto or an index: 0 = x2, 2 = x4.3, 3 = x11 (1 = x1: the gain stage oscillates, do not use)")
     sn.add_argument("--os2", action="store_true", help="ADC at 27.12 MS/s, two samples averaged")
     sn.add_argument("--os3", action="store_true", help="experimental: ADC at 40.68 MS/s, three samples averaged (above the datasheet maximum)")
     sn.add_argument("--detune", action="store_true", help="connect the switched tuning capacitor")

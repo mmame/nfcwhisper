@@ -1,5 +1,8 @@
 # Gateware (Verilog, own design)
 
+**Current state (2026-12-03): version 10 runs on the board** (sniffer type A with field locked sampling, card emulation type A; type B sniffing implemented, checked in the Verilog simulation only, not yet tested on the bench); AGM Supra about 4800 of 10960 LUTs,
+Fmax 86 MHz in the 81 MHz domain; bitstreams in `bitstream/`. The sections below are the development log in order; LUT counts and "not on hardware" remarks in older sections are history.
+
 * `rtl/iq_corr.v` - I/Q correlator for the 847.5 kHz subcarrier (16-sample window, output |I|+|Q|).
 * `sim/tb_iq_corr.v` - testbench, compares bit-exactly with the Python model (`model/gen_vectors.py`).
 

@@ -72,11 +72,10 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 
 * **Antenna tuning:** the coil resonance (about 17 MHz for sniffing and about 16 MHz with the switched capacitor in, in the model) is an estimate. Measure the coil and adjust C43/C44.
 * **FPGA configuration mode:** the MSEL pins are strapped to 000 (passive serial). This follows the Cyclone III convention and is not confirmed by an AGM table.
-* **JLCPCB assembly of the AG10KL144** is unclear (out of stock or not assemblable). Check at the order.
 * **No debug header:** neither JTAG nor SWD is on the board. USB is the only link.
 * **USB product ID:** the PID `0x117A` (vendor ID 0x2E8A, Raspberry Pi) is a placeholder until the PID requested from Raspberry Pi is assigned.
 * **Type B (10 % ASK, BPSK):** best effort. It needs tuning with this ADC and coil.
-* USB-C orientation and the pad rotation of the ICs should be checked in the JLCPCB assembly preview.
+* The pad rotation of the ICs should be checked in the JLCPCB assembly preview.
 
 ## Licence
 

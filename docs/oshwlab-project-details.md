@@ -58,11 +58,10 @@ NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and
 
 - **Antenna tuning:** the coil resonance (about 17 MHz for sniffing and about 16 MHz with the switched capacitor in, in the model) is an estimate. Measure the coil and adjust C43 and C44.
 - **FPGA configuration mode:** MSEL is strapped to 000 (passive serial). This follows the Cyclone III convention and is not confirmed by an AGM table.
-- **JLCPCB assembly of the AG10KL144** is unclear (stock and assembly). Check at the order.
 - **No debug header:** neither JTAG nor SWD is on the board. USB is the only link.
 - **USB product ID:** PID `0x117A` (vendor ID 0x2E8A) is a placeholder until the PID requested from Raspberry Pi is assigned.
 - **Type B (10 % ASK, BPSK):** best effort, needs tuning with this ADC and coil.
-- Check the USB-C orientation and the pad rotation of the ICs in the JLCPCB assembly preview.
+- Check the pad rotation of the ICs in the JLCPCB assembly preview.
 
 ## Files
 
