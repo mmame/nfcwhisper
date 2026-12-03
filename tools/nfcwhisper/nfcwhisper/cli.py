@@ -7,7 +7,7 @@ import time
 from . import protocol as P
 from .device import Device, DeviceError, find_ports
 from .pcap import PcapWriter
-from .iso14443 import Analyzer, Exchange, Note
+from .iso14443 import Analyzer, Exchange, Note, PresenceTracker
 
 
 def _hex(s: str) -> bytes:
@@ -77,11 +77,22 @@ def cmd_sniff(args):
     try:
         with _open(args) as d:
             d.start(args.mode, args.gain, os2=args.os2 or args.os3, os3=args.os3, detune=args.detune)
-            print("sniffing, mode %s; Ctrl+C to stop" % args.mode, file=sys.stderr)
+            pt = None if args.continuous else PresenceTracker()
+            print("sniffing, mode %s; %s" % (args.mode, "Ctrl+C to stop" if args.continuous else "stops when the card has been removed (or Ctrl+C)"), file=sys.stderr)
+            t_frame = time.monotonic()
+            end = None if args.duration is None else time.monotonic() + args.duration
             try:
-                for ev in d.events(args.duration):
+                while end is None or time.monotonic() < end:
+                    ev = d.next_event(0.1)
+                    if ev is None:
+                        if not pt:
+                            continue
+                        why = pt.idle(time.monotonic() - t_frame)
+                        if why:
+                            print("stopped:", why, file=sys.stderr); break
+                        continue
                     if isinstance(ev, P.FrameEvent):
-                        n += 1
+                        n += 1; t_frame = time.monotonic()
                         items = an.feed(ev) if an else []
                         note = next((i for i in items if isinstance(i, Note)), None)
                         exchanges = [i for i in items if isinstance(i, Exchange)]
@@ -99,6 +110,9 @@ def cmd_sniff(args):
                             out.write(json.dumps(rec) + "\n")
                             for ex in exchanges:
                                 out.write(json.dumps(dict(ex.to_dict(), kind="apdu")) + "\n")
+                        why = pt.feed(ev) if pt else None
+                        if why:
+                            print("stopped:", why, file=sys.stderr); break
                     elif isinstance(ev, P.Overflow):
                         print("!! FIFO overflow #%d: frames were lost" % ev.count, file=sys.stderr)
                     elif isinstance(ev, P.GainEvent):
@@ -272,6 +286,7 @@ def main(argv=None):
     sn.add_argument("--jsonl", help="write one JSON object per frame (with the annotation) and per APDU exchange")
     sn.add_argument("--annotate", action="store_true", help="explain every frame (ISO 14443-3 / -4: REQA, ATQA, SELECT, RATS, ISO-DEP blocks, ...)")
     sn.add_argument("--apdu", action="store_true", help="print only the complete APDU exchanges (reassembled from the ISO-DEP blocks, commands and status words named)")
+    sn.add_argument("--continuous", action="store_true", help="do not stop when the card has been removed (default: stop once a card was seen and has left the field)")
     sn.set_defaults(fn=cmd_sniff)
     dc = sub.add_parser("decode", help="annotate a recorded JSON lines file (sniff --jsonl)")
     dc.add_argument("file")

@@ -175,7 +175,7 @@ class Analyzer:
             if len(d) in (5, 6) and (d[0] & 0xF0) == 0xD0 and d[1] == 0x11:
                 self.expect = "pps"
                 return "PPS request, CID %d, PPS0 %02X%s" % (d[0] & 0x0F, d[1], (" PPS1 %02X" % d[2]) if len(d) == 6 else "") + self._crc_note(f), "3"
-            if self.dep_on:
+            if self.dep_on or self._looks_like_block(f, d):
                 return self._block(f, d, out)
             return "frame %s" % _hex(d), "?"
         # card to reader
@@ -197,7 +197,7 @@ class Analyzer:
             return self._ats(f, d)
         if e == "pps" and len(d) == 3:
             return "PPS response%s" % self._crc_note(f), "3"
-        if self.dep_on:
+        if self.dep_on or self._looks_like_block(f, d):
             return self._block(f, d, out)
         return "frame %s" % _hex(d), "?"
 
@@ -250,7 +250,7 @@ class Analyzer:
             if len(d) == 7 and d[0] == 0x50:
                 self.expect = "hltb"
                 return "HLTB (halt), PUPI %s%s" % (_hex(d[1:5]), self._crc_note(f)), "3"
-            if self.dep_on:
+            if self.dep_on or self._looks_like_block(f, d):
                 return self._block(f, d, out)
             return "frame %s" % _hex(d), "?"
         e, self.expect = self.expect, None
@@ -271,6 +271,25 @@ class Analyzer:
         return "frame %s" % _hex(d), "?"
 
     # ---------------------------------------------------------------- layer 4: ISO-DEP blocks
+    def _looks_like_block(self, f: FrameEvent, d: bytes) -> bool:
+        """The sniff started during a session (RATS / ATTRIB not seen): take a CRC-ok frame that can only be an ISO-DEP block as the start of ISO-DEP.
+        I-block PCB 02/03/12/13 (+ CID/NAD bits) with INF; R-block A2/A3/B2/B3 and S-block C2/F2 only with their exact length (an Ultralight WRITE
+        also starts with A2, but is 8 bytes long)."""
+        if not f.crc_ok or len(d) < 3:
+            return False
+        pcb, n = d[0], len(d) - 2 - (1 if d[0] & 0x08 else 0)
+        if (pcb & 0xE2) == 0x02 and not pcb & 0x20 and n >= 2:
+            ok = True
+        elif (pcb & 0xE6) == 0xA2 and not pcb & 0x04:
+            ok = n == 1
+        elif (pcb & 0xF7) in (0xC2, 0xF2):
+            ok = n == (2 if (pcb & 0x30) == 0x30 else 1)
+        else:
+            ok = False
+        if ok:
+            self.dep_on = True; self.dep = _Dep(); self.proto = "B" if f.type_b else "A"
+        return ok
+
     def _block(self, f: FrameEvent, d: bytes, out: list):
         if len(d) < 3:
             return "frame %s (too short for an ISO-DEP block)" % _hex(d), "?"
@@ -345,6 +364,41 @@ class Analyzer:
             return "S-block %02X%s" % (pcb, crc), "4"
         return "block %s (PCB %02X not recognised)%s" % (_hex(body), pcb, crc), "?"
 
+
+
+class PresenceTracker:
+    """Decides from the sniffed traffic when the card has left the field (or the session is over), so a sniff can stop by itself.
+    While a card is there, the reader keeps the session going (presence checks such as R(ACK) every ~0.2 s with the ACR122) and the card answers. When
+    the card is gone the reader falls back to polling (REQA / WUPA) and nobody answers. Rule: a card frame was seen, and since the last card frame at
+    least MIN_GAP seconds and at least MIN_POLLS unanswered polls have passed. A single unanswered frame is not enough (the sniffer misses a card answer
+    now and then; ATQA is short and decodes reliably). Note: after HLTA a card that is still in the field stays silent to REQA (only WUPA wakes it); this
+    then counts as the end of the session too. idle() covers readers that switch the field off: no frames at all for IDLE seconds after a card."""
+    MIN_GAP, MIN_POLLS, IDLE = 1.0, 3, 3.0
+
+    def __init__(self):
+        self.card_seen = False
+        self.last_card_t = None
+        self.polls = 0
+
+    def feed(self, f: FrameEvent):
+        """Returns a reason (text) when the card is considered gone, else None."""
+        if not f.reader:
+            if f.crc_ok or (not f.type_b and f.nbits == 16 and len(f.data) == 2):      # CRC-ok frame or an ATQA (no CRC)
+                self.card_seen = True; self.last_card_t = f.t; self.polls = 0
+            return None
+        if not self.card_seen:
+            return None
+        if (not f.type_b and f.nbits == 7 and len(f.data) == 1 and f.data[0] in (0x26, 0x52)) or (f.type_b and f.crc_ok and len(f.data) == 5 and f.data[0] == 0x05):
+            self.polls += 1
+            gap = (f.t - self.last_card_t) / SAMPLES_PER_US / 1e6
+            if self.polls >= self.MIN_POLLS and gap >= self.MIN_GAP:
+                return "card removed: %d polls without an answer, %.1f s since the last card frame" % (self.polls, gap)
+        return None
+
+    def idle(self, seconds_without_frames: float):
+        if self.card_seen and seconds_without_frames >= self.IDLE:
+            return "no traffic for %.0f s after the card (reader field off?)" % seconds_without_frames
+        return None
 
 def analyze(frames) -> list:
     """All notes and exchanges of a sequence of FrameEvent objects."""

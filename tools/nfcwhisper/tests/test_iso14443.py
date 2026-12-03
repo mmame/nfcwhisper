@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 from nfcwhisper import apdu as A                      # noqa: E402
 from nfcwhisper import protocol as P                  # noqa: E402
-from nfcwhisper.iso14443 import Analyzer, Exchange, Note, append_crc, crc_a, crc_b   # noqa: E402
+from nfcwhisper.iso14443 import Analyzer, Exchange, Note, PresenceTracker, append_crc, crc_a, crc_b   # noqa: E402
 
 T = [0]
 
@@ -227,6 +227,60 @@ class Cli(unittest.TestCase):
         self.assertIn("C-APDU " + cmd.hex(" ").upper(), out.getvalue())
         self.assertNotIn("REQA", out.getvalue())
 
+
+class LateStart(unittest.TestCase):
+    def test_apdu_without_rats(self):
+        """The sniff starts during a session: the first frames are ISO-DEP blocks, RATS / ATS were not seen."""
+        cmd = hx("00A4040007A000000004101000")
+        fr = [fe(True, False, hx("B2")), fe(False, False, hx("A3")),              # presence check R(ACK) and the card's R(ACK)
+              fe(True, False, hx("02") + cmd), fe(False, False, hx("02 6F 05 84 03 01 02 03 90 00"))]
+        notes, ex = run(fr)
+        self.assertEqual(len(ex), 1)
+        self.assertEqual(ex[0].command, cmd)
+
+    def test_no_iso_dep_from_other_frames(self):
+        """An Ultralight WRITE starts with A2 (like an R-block) but is longer: not taken as ISO-DEP."""
+        an = Analyzer()
+        an.feed(fe(True, False, hx("A2 04 01 02 03 04")))
+        self.assertFalse(an.dep_on)
+
+
+class Presence(unittest.TestCase):
+    def _session(self, n_checks, miss_every=0):
+        """Activation, then presence checks every 214 ms answered by the card (every miss_every-th answer lost by the sniffer)."""
+        fr = [fe(True, False, hx("26"), crc=False, short=True), fe(False, False, hx("0400"), crc=False)]
+        for i in range(n_checks):
+            fr.append(fe(True, False, hx("B2"), step_us=214000))
+            if not (miss_every and i % miss_every == miss_every - 1):
+                fr.append(fe(False, False, hx("A3")))
+        return fr
+
+    def test_present_card_does_not_stop(self):
+        pt = PresenceTracker()
+        self.assertTrue(all(pt.feed(f) is None for f in self._session(40, miss_every=5)))
+
+    def test_removed_card_stops(self):
+        pt = PresenceTracker()
+        for f in self._session(10):
+            self.assertIsNone(pt.feed(f))
+        polls = [fe(True, False, hx("26"), crc=False, short=True, step_us=150000) for _ in range(12)]
+        why = [pt.feed(f) for f in polls]
+        first = next(i for i, w in enumerate(why) if w)
+        self.assertGreaterEqual(first + 1, 3)                    # at least 3 polls
+        self.assertIn("card removed", why[first])
+        self.assertTrue(first <= 8)                              # within about 1.3 s
+
+    def test_no_stop_before_a_card(self):
+        pt = PresenceTracker()
+        self.assertTrue(all(pt.feed(fe(True, False, hx("26"), crc=False, short=True, step_us=150000)) is None for _ in range(30)))
+        self.assertIsNone(pt.idle(10))
+
+    def test_idle_after_card(self):
+        pt = PresenceTracker()
+        for f in self._session(2):
+            pt.feed(f)
+        self.assertIsNone(pt.idle(1.0))
+        self.assertIn("no traffic", pt.idle(3.5))
 
 if __name__ == "__main__":
     unittest.main()

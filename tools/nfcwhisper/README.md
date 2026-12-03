@@ -12,7 +12,7 @@ Python tools for the NFCwhisper sniffer / card emulator. The device has no text 
 | `nfcwhisper status` | state, gain, FIFO level, overflows, protocol evidence counters, RSSI |
 | `nfcwhisper bootsel` | reboot the RP2040 into its USB bootloader (BOOTSEL command, or the 1200 baud touch if the firmware does not answer); no button needed |
 | `nfcwhisper flash <file.uf2\|file.bin>` | `bootsel`, copy the image to the `RPI-RP2` drive, wait until the device is back (`firmware/build.ps1` writes `firmware/app/build/rfid_sniffer.bin`) |
-| `nfcwhisper sniff --mode a\|b\|dual\|auto [--gain auto\|0..3] [--os2] [--os3] [--detune] [--duration s] [--annotate] [--apdu] [--pcap file] [--jsonl file]` | listen to reader and card, print the frames; `--annotate` explains every frame, `--apdu` prints only the complete APDU exchanges; optionally write a PCAP file for Wireshark (ISO 14443 link type) and JSON lines (frames with their annotation and the APDU exchanges) |
+| `nfcwhisper sniff --mode a\|b\|dual\|auto [--gain auto\|0..3] [--os2] [--os3] [--detune] [--duration s] [--annotate] [--apdu] [--pcap file] [--jsonl file] [--continuous]` | listen to reader and card, print the frames; `--annotate` explains every frame, `--apdu` prints only the complete APDU exchanges; optionally write a PCAP file for Wireshark (ISO 14443 link type) and JSON lines (frames with their annotation and the APDU exchanges) |
 | `nfcwhisper decode <file.jsonl> [--apdu]` | annotate a recorded JSON lines file offline (the same analysis as `sniff --annotate`) |
 | `nfcwhisper emulate <uid hex> [--atqa hex] [--sak hex] [--response hex]` | emulate a type A card (ISO-DEP); every C-APDU is answered with the given R-APDU (default `9000`) |
 | `nfcwhisper reg <address> [value]` | read or write an FPGA register (debug) |
@@ -20,6 +20,11 @@ Python tools for the NFCwhisper sniffer / card emulator. The device has no text 
 `--port COM5` (or `/dev/ttyACM0`) overrides the automatic search. Example:
 
     nfcwhisper sniff --mode auto --gain auto --pcap session.pcap
+
+Typical use: put the NFCwhisper on the reader's antenna, start `nfcwhisper sniff --apdu`, tap the card. The sniff stops by itself about 1 s after the card
+has been removed: once a card has been seen, the reader polls (REQA / WUPA) at least 3 times without an answer for at least 1 s, or there is no traffic
+at all for 3 s (reader field off). It never stops before a card was seen. `--continuous` keeps sniffing (several cards in a row, long observations).
+The analysis also works when the sniff starts during a session (RATS not seen): a CRC-ok frame that can only be an ISO-DEP block switches it on.
 
 ## What is decoded
 
