@@ -97,11 +97,12 @@ static void a_finish_tag(a_dec_t *d)
     for (unsigned k = 0; k < netu && 8 * k + 7 < A_MAXWIN; k++) {
         unsigned c1 = 0, c2 = 0;
         for (unsigned i = 0; i < 4; i++) { c1 += d->t_ticks[8 * k + i]; c2 += d->t_ticks[8 * k + 4 + i]; }
-        bool a = c1 >= 2, b = c2 >= 2;
+        /* the half with more ticks wins (one stray or one missing tick does not end the frame); no ticks in both halves = end, a tie = error */
+        bool a = c1 > c2, b = c2 > c1;
         if (k == 0) { if (!(a && !b)) return; continue; }                  /* SOF = modulation in the first half only, otherwise: noise, drop */
         if (a && !b) bits[nb++] = 1;
         else if (b && !a) bits[nb++] = 0;
-        else break;                                                        /* no modulation (end of communication) or both halves (error) */
+        else break;                                                        /* no modulation (end of communication), or a tie (error) */
         if (nb >= sizeof bits) break;
     }
     if (nb == 0) return;

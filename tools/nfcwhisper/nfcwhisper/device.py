@@ -70,7 +70,8 @@ class Device:
 
     # ---------------------------------------------------------------- low level
     def _pump(self):
-        data = self.t.read(4096)
+        n = getattr(self.t, "in_waiting", None)               # serial port: read what is there (or wait for one byte); read(4096) would block for the whole port timeout
+        data = self.t.read(4096) if n is None else self.t.read(min(n, 65536) if n else 1)
         if data:
             for ptype, payload in self.parser.feed(data):
                 if ptype & P.RSP_FLAG and len(payload) >= 2:

@@ -7,7 +7,7 @@ module tb_reader_a_det;
     reg [9:0] sample = 0;
     wire carrier, win_pause, win_valid, calibrated;
     integer n, errc, errw, wi;
-    reader_a_det dut (.clk(clk), .rst(rst), .sample(sample), .drop_on(10'd128), .drop_off(10'd64), .refr(1'b0), .track(1'b0),
+    reader_a_det dut (.clk(clk), .rst(rst), .sample(sample), .drop_on(10'd128), .drop_off(10'd64), .refr(1'b0), .track(1'b0), .frac(1'b0),
                       .carrier(carrier), .win_pause(win_pause), .win_valid(win_valid), .calibrated(calibrated));
     always #37 clk = ~clk;
     initial begin

@@ -178,3 +178,14 @@ The ACR122 did not see the card although the answers were correct (checked with 
 * **DESELECT:** the ISO-DEP engine answers S(DESELECT) and the firmware then sends the core to IDLE (register 31 command 2), **not** to HALT. Measured with the debug counters (registers 43..47: valid WUPA, REQA while halted, other short frames, short frames with bad framing, wake-ups): after a DESELECT the ACR122 polls only with REQA (79 REQA, no WUPA in 15 s). A halted card ignores REQA, so detection stalled for seconds after every session. HLTA (50 00) still halts in the gateware; WUPA wakes from every state (tested in `sim/tb_emu_core.v`). WUPA with a real reader is not exercised by the ACR122; the `01` / `02` frames in the trace (spacings such as 124 188 188 188 152 0) are an artefact of the trace path, the core counters show no misdecoded frame.
 * **Debug aids kept in the gateware:** raw capture with end-of-TX, immediate and history triggers (register 42 selects: 0 short frame that is neither REQA nor WUPA, 1 any short frame, 2 any frame end, 3 pause start), the counters above. The history trigger 0 did not fire on the board for the odd frames because there were none.
 * **Still open:** automatic calibration of k in the firmware (fixed `EMU_FL_K` 3 now), test with a phone and other readers, Fmax of the 81 MHz domain is 80.2 to 87.8 MHz in the recent builds (target 81.411 MHz).
+
+## Recheck after the front end rework (2026-12-03)
+
+After the rework (1 k / 47 pF low-pass in front of C30, 22 pF across R20, see `docs/design-notes.md`), with fixed `EMU_FL_K` 3 and the probe card's NFC off:
+
+* Detection: the ACR122 found the emulated card in 321 of 321 polls over 15 s.
+* ISO-DEP end to end (C-APDUs up to 200 bytes, chained in both directions, the host answers with the reversed data): every R-APDU that arrived was byte for byte
+  correct, 38 of 50 in one run, median round trip 125 ms. The on-board trace (`nfcwhisper emutrace`) shows clean frames: 1 parity error in 305 frames.
+  The failed transfers were PC/SC errors ("card returned no valid response", "unable to connect"), and a shared connection competes with the Windows smart
+  card service, which sends its own APDUs (CID and PIV AIDs, GET DATA 7F68). This is not analysed further.
+* No retuning of k was needed. Automatic k calibration in emulation is still open; the sniffer has it (`fl_calibrate` in `firmware/app/main.c`).

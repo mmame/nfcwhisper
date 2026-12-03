@@ -231,3 +231,15 @@ All earlier tests pass unchanged. Supra: 3639 of 10960 LUTs (33 %), 1756 registe
 ## Gain select lines as FPGA inputs (2026-11-16, gateware version 10)
 
 The two select lines of the gain multiplexer (74HC4052, `GAIN_A` / `GAIN_B`, driven by RP2040 GPIO0/1) are also connected to FPGA pins 49 / 50 (top side of the package, close to the RP2040; plain IO pins, first tried on 137 / 138 and moved because the routing is shorter here) (nets `GAIN_A_F` / `GAIN_B_F`, through R58 / R59 1 k, added to the schematic by `tools/layout/add_gain_to_fpga.js`; pin file `supra/top_sniffer.ve`). At the moment they are read only: register 15 (bit0 GAIN_A, bit1 GAIN_B, two flip-flop synchroniser), console `?` prints them (check of the wiring at bring-up). Possible later uses: thresholds that follow the gain without a firmware write, a gain per phase (low gain for the reader frame, high gain for the tag answer 86 us later) or AGC in the FPGA; for the last two the FPGA would have to drive the pins (the 1 k resistors limit the current if both drive; the RP2040 would switch its pins to inputs). Test: `sim/tb_detune.v` reads register 15 for the four combinations.
+
+## Sniffer fixes for field locked sampling (2026-12-03, gateware version 10 unchanged)
+
+* `rtl/spi_slave.v`: the FIFO word was popped when it was loaded into the shift register, so the word after the last one of every SPI burst got lost (decoding
+  only worked when extra host traffic made the bursts longer). The pop now happens when the word has been clocked out. Test `sim/tb_spi_fifo.v`: a continuous
+  writer and bursts sized by the FIFO level; the old slave gives 2 errors, the new one 0.
+* `rtl/reader_a_det.v`, relative pause thresholds (`frac`, register 39 bit 5, used by the sniffer with field locked sampling): a pause must stay low for 16 samples.
+  Before, the dips of the card's subcarrier were reported as reader pauses. Test `sim/tb_frac.v`: card modulation gives 0 pauses, a 2 us pause gives 1.
+* Debug capture (`rtl/sample_cap.v`): writing register 43 sets the post-trigger length to 64 + 8 * value samples (reads of 43..47 are still the emulation
+  counters). Register 42 trigger 4 = end of a reader frame seen by the sniffer's type A detector. Triggers 5 and 6 (frame end with at least 6 / 14 pauses) never
+  fired on the board; the cause was not found.
+* All top level tests pass (`tb_top_sniffer` 46 words, 0 errors; `tb_top_emu` 0 errors; `tb_top_sniffer_b` ok). Supra: 4813 LUTs, Fmax 91.2 MHz in the 81 MHz domain.

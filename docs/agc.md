@@ -18,6 +18,10 @@
 3. After a gain change: wait for the AC coupling to settle (about 100 us), then write the re-arm bit so the detectors calibrate their idle noise at the new gain, and adapt the type A pause
    thresholds (registers 5 and 6): `drop_on_reg = (30 * gain + 20) / 4`, `drop_off_reg = (15 * gain + 10) / 4` (values used in the model, to be confirmed).
 
+**Board limit (2026-12-03):** the gain stage oscillates at x1 (see `docs/design-notes.md`, board rework), so `agc.c` stops at x2 (`AGC_POS_LAST`) and never
+steps down to x1. The table in `agc_table.h` still lists x1, because `model/agc_tables.py` checks the full algorithm against the reference. x2 needs the 22 pF
+capacitor across R20 to be stable; x4.3 and x11 are stable as built.
+
 Steady state in the model (detector diode drop assumed 0.2 V): A 0.06 to 0.8 V: x11; 1.2 to 2 V: x4.3; 3 V and above: x2; above about 12 V: x1. Over a sweep 0.05 -> 4 -> 0.05 V the gain
 changed 5 times, never during activity, without hunting. The integer algorithm gives exactly the same decisions as the floating point reference over 4000 sweep points.
 

@@ -59,6 +59,23 @@ RP2040 GPIOs in use for analog control: GPIO0/1 (gain select), GPIO29 (RSSI); fo
 * The Proxmark3 raw path, relay and CD4066 mux were deliberately left out: the firmware sniff modes that were read use only
   the peak-detected path.
 
+### Board rework and measurements (2026-12-03)
+
+Scope measurements (DHO924S) with the board sniffing on an ACR122 antenna, card answers from a Paytest probe:
+
+* `DET_OUT` carries about 0.33 Vpp of 13.56 MHz ripple (about 12 % of the level, as expected). The 1 nF AC coupling passes it to `OPA_INP` unchanged.
+* **The gain stage oscillates at x1 and x2.** At x1 (R25 = 0 ohm feedback), `OPA_OUT` shows about 0.7 Vpp near 21 MHz even with the reader field off. At x2 the
+  oscillation was 0.94 Vpp and not locked to the carrier. x4.3 and x11 are stable. Probable cause: the capacitance of the 74HC4052 (U9) at `OPA_INN` together
+  with the feedback resistors. C58 (footprint between `OPA_OUT` and `OPA_INN`, not fitted) would also cut the 847 kHz subcarrier at x11, so it was not used.
+* Rework done on the prototype:
+  * **1 k in series between `DET_OUT` and C30, plus 47 pF to GND** (RC low-pass, about 3.4 MHz): the ripple at `OPA_INP` drops from 0.37 to 0.10 Vpp.
+  * **22 pF across R20** (x2 feedback): x2 is stable, with a clean 0.3 to 0.55 Vpp carrier at `OPA_OUT`.
+  * x1 still oscillates. The firmware never selects it in sniff mode (`firmware/agc/agc.c`, `AGC_POS_LAST`).
+* For a next PCB revision: put the low-pass on the board, and either compensate every gain (a small capacitor across each feedback resistor) or move the
+  multiplexer to the input side of the stage. A series resistor between `OPA_INN` and the multiplexer common pin is untested.
+* Result with the rework: reader frames decode completely (every frame CRC ok). Card frames give 12 to 40 CRC-ok frames per activation, depending on gain and
+  phase (x2 reliably 12 to 23; x4.3 and x11 about 40 in 4 of 6 runs).
+
 ### Datasheet findings for the analog chain (read 2026-11-15)
 
 * **MS9280 V1.3** (pin diagram, pin table, table 1, electrical data): the schematic matches the *mid-scale, 1 V* row of table 1 (MODE pin 23, REFTS pin 21 and REFBS pin 25 on AVDD/2 = `VMID`; REFSENSE pin 18 shorted to VREF pin 26;

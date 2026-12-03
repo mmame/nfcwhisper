@@ -2,9 +2,9 @@
 module tb_sample_cap;
     reg clk = 0, arm = 0, busy = 0; reg [9:0] smp = 0; reg [6:0] len = 0; reg [10:0] ra = 0;
     wire [9:0] rd; wire done; integer errors = 0, i;
-    sample_cap dut (.clk(clk), .arm(arm), .sample(smp), .tx_busy(busy), .tx_len(len), .trig_len(7'd5), .ev(1'b0), .ra(ra), .rd(rd), .done(done), .wa_o(), .dbg_o());
+    sample_cap dut (.clk(clk), .arm(arm), .sample(smp), .tx_busy(busy), .tx_len(len), .trig_len(7'd5), .post_x8(8'd0), .ev(1'b0), .ra(ra), .rd(rd), .done(done), .wa_o(), .dbg_o());
     reg arm2 = 0, ev2 = 0; reg [10:0] ra2 = 0; wire [9:0] rd2; wire done2; wire [10:0] wa2;
-    sample_cap dut2 (.clk(clk), .arm(arm2), .sample(smp), .tx_busy(1'b0), .tx_len(7'd0), .trig_len(7'd126), .ev(ev2), .ra(ra2), .rd(rd2), .done(done2), .wa_o(wa2), .dbg_o());
+    sample_cap dut2 (.clk(clk), .arm(arm2), .sample(smp), .tx_busy(1'b0), .tx_len(7'd0), .trig_len(7'd126), .post_x8(8'd0), .ev(ev2), .ra(ra2), .rd(rd2), .done(done2), .wa_o(wa2), .dbg_o());
     always #37 clk = ~clk;
     always @(posedge clk) smp <= smp + 10'd1;
     initial begin

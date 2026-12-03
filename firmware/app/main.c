@@ -118,12 +118,15 @@ static unsigned rssi_avg(unsigned n)
     return sum / n;
 }
 
+static bool fl_on = false;     /* field locked sampling active (sniffing) */
+
 /* pause thresholds of the type A reader detector for the current gain (docs/agc.md): (30 g + 20) / 4 and (15 g + 10) / 4 with g = g10 / 10 */
 static void write_thresholds(void)
 {
     unsigned g10 = gain_x10[gain_idx];
     unsigned on = (3 * g10 + 20) / 4, off = (15 * g10 / 10 + 10) / 4;
-    if (state == ST_EMU) { on = 64; off = 32; }           /* on the reader the ADC clips; a pause drops the level by about 500 counts, the small sniffer thresholds (48/24) let the pause end ripple count as extra pauses */
+    if (state == ST_EMU) { on = 64; off = 32; }          /* on the reader a pause drops the level by about 500 codes */
+    else if (fl_on) { if (on < 64) on = 64; if (off < 32) off = 32; }   /* field locked sampling: with the small thresholds (48/24) the ripple at the end of a pause counted as extra pauses */
     fpga_reg_write(REG_DROP_ON, on > 255 ? 255 : on);
     fpga_reg_write(REG_DROP_OFF, off > 255 ? 255 : off);
 }
@@ -136,10 +139,41 @@ static void rearm(void)
     restart_time();
 }
 
+/* field locked sampling: the ADC samples once per carrier cycle at offset k (0..5, 60 degree steps) after the field clock edge. Which k is best depends on gain
+   and antenna loading. Sweep k, take 128 samples for each (raw capture memory of the gateware, immediate trigger) and keep the offset with the highest mean
+   among those without clipped samples: at a clipped phase the card's load modulation is lost (reader frames still decode, card frames do not). If every
+   phase clips, the highest mean wins. Without a field the previous k stays.
+   Measured 2026-12-03 (sniffer on the reader antenna, after the front end rework, see docs/design-notes.md): at x2/x4.3 all phases sit between about 270
+   and 700 codes, the highest one decoded best; before the rework the 13.56 MHz ripple at the ADC spanned the full range and the choice decided success. */
+static uint8_t fl_k = EMU_FL_K;
+static void fl_calibrate(void)
+{
+    if (!fl_on) return;
+    unsigned best = fl_k, best_sum = 0, best_any = fl_k, best_any_sum = 0;
+    for (unsigned k = 0; k < 6; k++) {
+        fpga_reg_write(REG_FL, 0x28 | k); sleep_us(200);
+        fpga_reg_write(REG_CAP_LEN, 127); fpga_reg_write(REG_CAP_CTRL, 0); fpga_reg_write(REG_CAP_CTRL, 1);
+        absolute_time_t t_end = make_timeout_time_us(2000);
+        while (!(fpga_reg_read(REG_CAP_CTRL) & 1u) && absolute_time_diff_us(get_absolute_time(), t_end) > 0) { }
+        unsigned sum = 0, nclip = 0;
+        for (unsigned i = 0; i < 128; i++) {
+            fpga_reg_write(REG_CAP_ADDR_LO, (uint8_t)i); fpga_reg_write(REG_CAP_ADDR_HI, 0);
+            unsigned v = fpga_reg_read(REG_CAP_DATA_LO) | ((unsigned)(fpga_reg_read(REG_CAP_DATA_HI) & 3u) << 8);
+            sum += v; if (v >= 1020) nclip++;
+        }
+        if (sum > best_any_sum) { best_any_sum = sum; best_any = k; }
+        if (nclip <= 2 && sum > best_sum) { best_sum = sum; best = k; }
+    }
+    if (best_sum / 128 >= 200) fl_k = (uint8_t)best;      /* a carrier is there, unclipped */
+    else if (best_any_sum / 128 >= 200) fl_k = (uint8_t)best_any;
+    fpga_reg_write(REG_FL, 0x28 | fl_k);       /* bit 5: relative pause thresholds in the detector (sniffer) */
+}
+
 /* after a gain change: let the AC coupling settle, adapt the thresholds, restart the detectors */
 static void apply_gain_change(void)
 {
     sleep_us(100);
+    fl_calibrate();
     write_thresholds();
     rearm();
 }
@@ -186,6 +220,12 @@ static void start_sniff(uint8_t mode, uint8_t flags, uint8_t gain)
     agc_on = (gain == UP_GAIN_AUTO);
     if (agc_on) agc_init(&agc); else set_gain(gain);
     fpga_reg_write(REG_OS3, os3 ? 1 : 0);
+    fl_on = !(os2 || os3);
+    fpga_reg_write(REG_FL, fl_on ? (0x28 | fl_k) : 0);
+    if (fl_on) { sleep_ms(30); fl_calibrate(); }      /* field locked sampling (see emu_start) unless the oversampling clocks are requested */
+    fpga_reg_write(REG_MARGIN, fl_on ? 64 : 4);       /* type A tag threshold above the calibration: with field locked sampling the idle correlator output is
+                                                         almost 0 (an unmodulated carrier sampled at the same phase), the jitter of the phase gives occasional windows
+                                                         of 100..150; the card answers measured 2000..4600 */
     write_thresholds();
     a_init(&adec, on_frame, NULL); b_init(&bdec, on_frame, NULL); dual_init(&dual, &adec, &bdec);
     pend_n = 0; n_frames = 0; n_overflow = 0;

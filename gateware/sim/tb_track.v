@@ -3,7 +3,7 @@
 module tb_track;
     reg clk = 0, rst = 1; reg [9:0] sample = 10'd1000; reg track = 1;
     wire carrier, win_pause, win_valid, calibrated; integer n, pauses = 0, errors = 0; reg c_d = 1; integer lvl;
-    reader_a_det dut (.clk(clk), .rst(rst), .sample(sample), .drop_on(10'd256), .drop_off(10'd128), .refr(1'b1), .track(track), .carrier(carrier), .win_pause(win_pause), .win_valid(win_valid), .calibrated(calibrated));
+    reader_a_det dut (.clk(clk), .rst(rst), .sample(sample), .drop_on(10'd256), .drop_off(10'd128), .refr(1'b1), .track(track), .frac(1'b0), .carrier(carrier), .win_pause(win_pause), .win_valid(win_valid), .calibrated(calibrated));
     always #37 clk = ~clk;
     always @(posedge clk) begin c_d <= carrier; if (c_d && !carrier) pauses = pauses + 1; end
     initial begin

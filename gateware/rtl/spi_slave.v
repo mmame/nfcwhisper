@@ -32,25 +32,28 @@ module spi_slave (
     reg [15:0] rx, txsr;
     reg [3:0]  bc;
     reg [1:0]  phase;                  // 0 command, 1 FIFO stream, 2 done
+    reg        pend_pop;               // the word loaded into txsr comes from the FIFO head: pop it only when the master starts clocking it out (first rising edge of the next word).
+                                       // Popping at load time lost one word per burst: after the last word the slave fetched the next one, chip select rose and that word was gone.
     wire [15:0] rxw = {rx[14:0], mosi_s[1]};
     assign reg_raddr = rxw[13:8];
 
     always @(posedge clk) begin
         fifo_rd <= 1'b0; reg_wr <= 1'b0;
         if (rst || cs) begin
-            bc <= 0; phase <= 0; txsr <= 0; miso <= 1'b0;
+            bc <= 0; phase <= 0; txsr <= 0; miso <= 1'b0; pend_pop <= 1'b0;
         end else begin
             if (rise) begin
                 rx <= rxw; bc <= bc + 4'd1;
+                if (bc == 4'd0 && pend_pop) begin fifo_rd <= 1'b1; pend_pop <= 1'b0; end
                 if (bc == 4'd15) begin
                     case (phase)
                         2'd0: case (rxw[15:14])
-                            2'b00: begin phase <= 2'd1; txsr <= fifo_empty ? 16'h0000 : fifo_dout; fifo_rd <= ~fifo_empty; end
+                            2'b00: begin phase <= 2'd1; txsr <= fifo_empty ? 16'h0000 : fifo_dout; pend_pop <= ~fifo_empty; end
                             2'b01: begin phase <= 2'd2; txsr <= {8'h00, reg_rdata}; end
                             2'b10: begin phase <= 2'd0; reg_wr <= 1'b1; reg_waddr <= rxw[13:8]; reg_wdata <= rxw[7:0]; txsr <= 16'h0000; end
                             default: begin phase <= 2'd2; txsr <= 16'h0000; end
                         endcase
-                        2'd1: begin txsr <= fifo_empty ? 16'h0000 : fifo_dout; fifo_rd <= ~fifo_empty; end
+                        2'd1: begin txsr <= fifo_empty ? 16'h0000 : fifo_dout; pend_pop <= ~fifo_empty; end
                         default: txsr <= 16'h0000;
                     endcase
                 end
