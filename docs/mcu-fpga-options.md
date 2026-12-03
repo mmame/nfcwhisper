@@ -142,4 +142,4 @@ The schematic was changed again, now to the AG10KL144 (option D): page 1 (1.2 V 
 (RP2040 nets DCLK, DATA0, nCONFIG, CONF_DONE, nSTATUS, TDI, TDO). No configuration flash: the RP2040 loads the bitstream (user decision). Gateware: the same RTL, PLL type **PLLV** at 81.36 MHz
 (6 x 13.56 MHz; the PLL and PLLVE types crash af.exe on this device in Supra 2026.03; a 108.48 MHz PLL gave only 0.4 ns setup slack, 81 MHz gives about 3.8 ns), pin file for the LQFP-144.
 Supra result: **1791 of 10960 LUTs (16 %), 958 registers, PLL 1 of 2, bitstream (slave file 81 kB), fast domain Fmax about 118 MHz against 81.4 MHz (setup slack 3.8 ns)**; both top-level testbenches pass.
-The AGRV2KL48 variant (files in `gateware/supra/agrv2k_version` and `tools/layout/agrv2k_version`) is kept for reference.
+The AGRV2KL48 variant (files in `gateware/supra/agrv2k_version` and `hardware/eda-scripts/layout/agrv2k_version`) is kept for reference.

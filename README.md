@@ -20,7 +20,7 @@ never ran on hardware; the RP2040 firmware is written and partly unit-tested on 
 | PCB outline | 171.2 x 54 mm (ID-1 height, ~2x length), corner radius 3.18 mm |
 | Stack-up | 4 copper layers (dielectric values **not** reviewed): L1 signals + GND pour, L2 `+3V3` plane with an L-shaped `+3V3A` island, L3 GND, L4 signals + GND pour |
 | PCB coil | 4-turn rectangular spiral, ID-1 card size, one footprint (`ANT_PCB_COIL_4T`, 0.7 mm tented pads); no copper pours under it |
-| Placement, routing | done by hand, routed (Freerouting helper scripts in `tools/layout/` were used for part of it) |
+| Placement, routing | done by hand, routed (Freerouting helper scripts in `hardware/eda-scripts/layout/` were used for part of it) |
 | DRC | clean in EasyEDA (a constraint region with its own rule covers the intended markers where the coil copper meets its pads); the DRC does not rebuild pours, rebuild them (Shift+B) before exporting |
 | Manufacturing files | `manufacturing/`: Gerber zip (4 layers + drills), BOM, CPL (JLCPCB format), design rules; **not ordered**, see `manufacturing/README.md` |
 | Gateware / firmware | Verilog for type A and B (detectors, FIFO, SPI, level monitor) plus card emulation (`emu_*.v`) and a protocol detector for type A/B (`proto_detect.v`) and a dual mode that sends type A and B words in one stream (`stream_mux.v`) and an automatic choice of the tag side (version 8, with the pin of the switched antenna capacitor) in `gateware/`, bit-exact simulation; AGM Supra: 3412 of 10960 LUTs (31 %), Fmax 41 to 45 MHz (13.57 MHz constraint), bitstreams in `gateware/bitstream/` (passive serial `.rbf`, SRAM `.prg`), never loaded on hardware; RP2040: gain control (`firmware/agc/`), ISO-DEP card side (`firmware/emu/`, PC unit test), FPGA configuration (`firmware/app/fpga_config.c`), main application; none of it was built with the Pico SDK or run on hardware |
@@ -50,14 +50,16 @@ If a portable copy is ever needed: File > Export in EasyEDA Pro writes an `.epro
 | `docs/design-notes.md` | design decisions, pin allocation, numbers and open points |
 | `docs/firmware-plan.md`, `docs/gateware-spec.md` | analysis against the Proxmark3 approach, gateware/firmware plan |
 | `docs/img/` | screenshots of the schematic pages, the PCB (3D and top view) and the logo (`logo.svg`) |
-| `tools/layout/` | schematic layout helper (placement of symbols, named wires, GND symbols) + one spec per page |
-| `tools/placement/` | PCB placement optimiser (`place.py`) and the final result |
-| `tools/coil/` | coil model (Neumann integral), generator for the spiral geometry |
+| `tools/nfcwhisper/` | host tool of the device: Python package and command line (sniffing, APDU decoding, PCAP export, card emulation, firmware update) |
+| `firmware/`, `gateware/` | RP2040 firmware and FPGA gateware |
 | `model/` | Python model of the analog chain and detectors (type A first) |
-| `tools/pcb/`, `tools/schematic_blocks/` | one-off scripts used to build the board and the schematic blocks |
+| `hardware/eda-scripts/layout/` | schematic layout helper (placement of symbols, named wires, GND symbols) + one spec per page |
+| `hardware/eda-scripts/placement/` | PCB placement optimiser (`place.py`) and the final result |
+| `hardware/eda-scripts/coil/` | coil model (Neumann integral), generator for the spiral geometry |
+| `hardware/eda-scripts/pcb/`, `hardware/eda-scripts/schematic_blocks/` | one-off scripts used to build the board and the schematic blocks |
 
 The scripts talk to EasyEDA Pro through the *Run API Gateway* extension (bridge on `127.0.0.1:49620`,
-`POST /execute` with a JavaScript body); see `tools/layout/run_on_gateway.ps1`. They are a record of how the design was
+`POST /execute` with a JavaScript body); see `hardware/eda-scripts/layout/run_on_gateway.ps1`. They are a record of how the design was
 built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scripts convert from mm.
 
 ## Main parts
@@ -105,7 +107,7 @@ Open source, compatible with the Proxmark3 project this design builds on (credit
 
 | Part | Licence |
 |---|---|
-| Software and gateware (`firmware/`, `gateware/`, `model/`, `tools/`) | GPL-3.0-or-later |
+| Software and gateware (`firmware/`, `gateware/`, `model/`, `tools/`, `hardware/eda-scripts/`) | GPL-3.0-or-later |
 | Hardware design (`NFCwhisper.eprj2`, `manufacturing/`, board images) | CERN-OHL-S-2.0 (Open Source Hardware) |
 | Documentation | CC-BY-SA-4.0 |
 

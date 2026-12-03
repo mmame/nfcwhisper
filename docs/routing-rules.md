@@ -33,7 +33,7 @@ The active rule preset in EasyEDA is "JLCPCB Capability (Two Layers Board)": its
 match the wish "via hole not below 0.3 mm". The API refuses to write rule configurations (returns false), so the per-class widths below
 are set by hand.
 
-## Net classes (created in the PCB by `tools/layout/routing_setup.js`)
+## Net classes (created in the PCB by `hardware/eda-scripts/layout/routing_setup.js`)
 
 | Class | Nets | Track | Notes |
 |---|---|---|---|

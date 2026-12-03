@@ -18,7 +18,7 @@ Not included in the repo: vendor PDFs. IDs: Gowin DS841, UG842, UG843, UG293, UG
 
 `VBUS_RAW` (USB-C) -> PTC F1 (0.5 A) -> ferrite L1 -> `VBUS` -> AMS1117-3.3 -> `+3V3` -> AMS1117-1.2 (U2) -> `+1V2` -> ferrite L2 -> `+1V2_F` (FPGA core VCCINT 1.2 V and PLL digital supply);
 `VBUS` -> AMS1117-2.5 (U10; the 2.5 V regulator needs an input of at least 3.6 V, so it is fed from VBUS, not from 3.3 V) -> `+2V5` (PLL analog supply VCCA 2.5 V). I/O banks: `+3V3`.
-RP2040 core (`+1V1`) comes from its own regulator. History: GW1NZ-LV1 (1.2 V core) -> AGRV2KL48 (3.3 V only) -> AG10KL144; the earlier variants are in the git history and in `tools/layout/*_version`.
+RP2040 core (`+1V1`) comes from its own regulator. History: GW1NZ-LV1 (1.2 V core) -> AGRV2KL48 (3.3 V only) -> AG10KL144; the earlier variants are in the git history and in `hardware/eda-scripts/layout/*_version`.
 
 ## FPGA pin allocation (AG10KL144, LQFP-144, symbol pin numbers)
 
@@ -116,13 +116,13 @@ A plain 12 bit pipeline ADC would be the cleaner upgrade if the bench shows that
 
 ## Coil
 
-Model: Neumann integral for straight segments (`tools/coil/coil.py`), strip GMD, no parasitics.
+Model: Neumann integral for straight segments (`hardware/eda-scripts/coil/coil.py`), strip GMD, no parasitics.
 
 | Outer size | w / gap | Turns | L | Rdc |
 |---|---|---|---|---|
 | 81 x 50 mm | 0.5 / 0.4 mm | 3 / **4** / 5 | 1.6 / **2.7** / 3.9 uH (corner-start geometry) | 0.70 / 0.94 / 1.17 ohm |
 
-The built geometry (feed pair on the right edge, `tools/coil/gen_coil.py`) gives about 2.9 uH and 0.98 ohm.
+The built geometry (feed pair on the right edge, `hardware/eda-scripts/coil/gen_coil.py`) gives about 2.9 uH and 0.98 ohm.
 Resonance: f = 1/(2 pi sqrt(L C)); 2.9 uH needs about 47.5 pF total including parasitics.
 
 Geometry: start at the middle of the right outer edge, wind inward 4 turns, end on the same side 3.6 mm from the start.
@@ -138,7 +138,7 @@ The coil zone (x < 85.6 mm) must carry no copper pours or parts on any layer.
 
 ## Placement method
 
-`tools/placement/place.py`: simulated annealing on bounding boxes derived from pad geometry; cost = weighted half-perimeter
+`hardware/eda-scripts/placement/place.py`: simulated annealing on bounding boxes derived from pad geometry; cost = weighted half-perimeter
 wire length (GND ignored, supplies low weight, analog/clock nets high), attraction of decoupling caps to their pins, soft
 anchors for the big ICs, large penalty for overlaps and for the coil zone. Several seeds were run; seed 53 was applied.
 The USB-C connector is fixed at the right edge centre (rotation 90, its orientation is an assumption).
