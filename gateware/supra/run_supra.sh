@@ -3,7 +3,7 @@
 # Usage: SUPRA=<supra dir> sh run_supra.sh <work dir>      (Supra unpacked, no spaces in paths)
 # Needs: ../rtl/*.v, pll1.v + pll1.ip (generate_pll pll1 -pll_type PLLV -input_freq 13.56 -output_freqs {{81.36}} -fb_mode EXT_FEEDBACK -output_phases {{0}} -output_duties {{50}}; PLLV for the AG10KL144, PLLVE for the AGRV2K, the PLL and PLLVE types crash af.exe on the AG10KL144), top_sniffer.ve (pin file: "port PIN_n"), top_sniffer.sdc. Reproduces what Supra's Migrate/Compile steps do in Native mode.
 set -e
-S=${SUPRA:-C:/Users/default.DESKTOP-FC9SLHI/tools/supra}
+S=${SUPRA:-$HOME/tools/supra}     # default: Supra unpacked in tools/supra under the home folder
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=${1:-./work}; mkdir -p "$W"; cd "$W"
 cp "$S/etc/af_map.tcl" .
