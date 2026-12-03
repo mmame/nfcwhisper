@@ -10,3 +10,7 @@ gateware/syn/*.log
 firmware/test/*.exe
 NFCwhisper_backup/
 firmware/app/build/
+# host tool: output of "pip install ." and the local calibration file of the board
+tools/nfcwhisper/build/
+*.egg-info/
+tools/nfcwhisper/flcal.npz
