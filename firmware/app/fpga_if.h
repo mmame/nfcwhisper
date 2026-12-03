@@ -35,7 +35,10 @@ enum {
     REG_EM_TXDATA = 28,  /* write: push a byte into the answer buffer */
     REG_EM_TXCTL  = 29,  /* write: bit0 go, bit1 append CRC_A, bit2 clear buffer / cancel */
     REG_EM_STATUS = 30,  /* read: {rx active, frame error, rx overflow, answer pending, tx busy, state[2:0]} */
-    REG_EM_CMD    = 31   /* write: bit0 state halt, bit1 state idle, bit2 clear the sticky status bits */
+    REG_EM_CMD    = 31,  /* write: bit0 state halt, bit1 state idle, bit2 clear the sticky status bits */
+    REG_CAP_CTRL  = 32,  /* debug sample capture: write bit0 arm (0 -> 1 starts), read bit0 done; 33/34 address, 35/36 data (10 bit), 37 trigger frame length (127 = immediately) */
+    REG_CAP_ADDR_LO = 33, REG_CAP_ADDR_HI = 34, REG_CAP_DATA_LO = 35, REG_CAP_DATA_HI = 36,
+    REG_FL        = 39   /* field-locked ADC sampling: bit3 enable, bit4 manual phase, bits 2:0 offset k; read 38: {field clock active, 0, sel[2:0], edge phase[2:0]} */
 };
 #define EM_STATE_IDLE 0
 #define EM_STATE_ACTIVE 3

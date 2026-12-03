@@ -10,6 +10,8 @@ Python tools for the NFCwhisper sniffer / card emulator. The device has no text 
 | `nfcwhisper ports` | list NFCwhisper devices (USB VID `0x2E8A`, PID `0x117A` = placeholder until the assigned PID is known) |
 | `nfcwhisper info` | protocol, firmware and FPGA versions, features, board id |
 | `nfcwhisper status` | state, gain, FIFO level, overflows, protocol evidence counters, RSSI |
+| `nfcwhisper bootsel` | reboot the RP2040 into its USB bootloader (BOOTSEL command, or the 1200 baud touch if the firmware does not answer); no button needed |
+| `nfcwhisper flash <file.uf2\|file.bin>` | `bootsel`, copy the image to the `RPI-RP2` drive, wait until the device is back (`firmware/build.ps1` writes `firmware/app/build/rfid_sniffer.bin`) |
 | `nfcwhisper sniff --mode a\|b\|dual\|auto [--gain auto\|0..3] [--os2] [--os3] [--detune] [--duration s] [--annotate] [--apdu] [--pcap file] [--jsonl file]` | listen to reader and card, print the frames; `--annotate` explains every frame, `--apdu` prints only the complete APDU exchanges; optionally write a PCAP file for Wireshark (ISO 14443 link type) and JSON lines (frames with their annotation and the APDU exchanges) |
 | `nfcwhisper decode <file.jsonl> [--apdu]` | annotate a recorded JSON lines file offline (the same analysis as `sniff --annotate`) |
 | `nfcwhisper emulate <uid hex> [--atqa hex] [--sak hex] [--response hex]` | emulate a type A card (ISO-DEP); every C-APDU is answered with the given R-APDU (default `9000`) |

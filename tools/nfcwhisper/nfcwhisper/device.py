@@ -1,5 +1,6 @@
 """Connection to an NFCwhisper over its USB CDC serial port: requests with responses, events, convenience methods for every command."""
 import collections
+import struct
 import time
 from typing import Iterator, Optional
 
@@ -146,8 +147,27 @@ class Device:
     def stop(self):
         self.request(P.CMD_STOP)
 
+    def bootsel(self):
+        """Reboots the RP2040 into its USB bootloader (RPI-RP2 drive), no BOOTSEL button needed. The device answers and then disconnects: do not use this Device afterwards."""
+        self.request(P.CMD_BOOTSEL)
+
+    def fpga_cfg(self, khz: int = 0, reverse_bits: bool = False, clk_idle_high: bool = False) -> dict:
+        """Diagnostics: configures the FPGA once more with DCLK = khz kHz (0 = 10 MHz). Returns what happened: ok, bytes accepted before an error, pin levels, error text."""
+        d = self.request(P.CMD_FPGA_CFG, khz.to_bytes(2, "little") + bytes([(1 if reverse_bits else 0) | (2 if clk_idle_high else 0)]), timeout=15.0)
+        return {"ok": bool(d[0]), "sent": int.from_bytes(d[1:5], "little"), "nstatus_after_release": d[5], "conf_done_before": d[6], "nstatus_end": d[7], "conf_done_end": d[8] if len(d) > 8 else None, "error": d[9:].decode("utf-8", "replace") if len(d) > 9 else ""}
+
     def reg_read(self, addr: int) -> int:
         return self.request(P.CMD_REG_READ, bytes([addr]))[0]
+
+    def cap_read(self, start: int, count: int) -> list:
+        """Debug sample capture of the FPGA (registers 32..37, gateware/rtl/sample_cap.v): `count` 10 bit samples from ring address `start`, fetched 500 per request."""
+        out = []
+        while count > 0:
+            n = min(count, 500)
+            r = self.request(P.CMD_CAP_READ, struct.pack("<HH", start & 0x7FF, n))
+            out += [r[2 * i] | (r[2 * i + 1] << 8) for i in range(n)]
+            start += n; count -= n
+        return out
 
     def reg_write(self, addr: int, value: int):
         self.request(P.CMD_REG_WRITE, bytes([addr, value]))
@@ -160,6 +180,15 @@ class Device:
 
     def emu_stop(self):
         self.request(P.CMD_EMU_STOP)
+
+    def emu_trace(self, replay: bool = True, clear: bool = False, live: Optional[bool] = None) -> dict:
+        """Air interface trace of the emulation (kept in a ring buffer of the device, also while no host is connected). With `replay` the stored frames come back as
+        P.EmuTrace events (read them with next_event()); `live` switches the continuous events on or off. Returns {'stored', 'total', 'live'}."""
+        act = (1 if replay else 0) | (2 if clear else 0) | (4 if live is True else 0) | (8 if live is False else 0)
+        r = self.request(P.CMD_EMU_TRACE, bytes([act]))
+        stored, total, lv = struct.unpack("<HIB", r[:7])
+        noise = struct.unpack("<I", r[7:11])[0] if len(r) >= 11 else 0
+        return {"stored": stored, "total": total, "live": bool(lv), "noise": noise}
 
     def emu_respond(self, rapdu: bytes):
         self.request(P.CMD_EMU_RESPONSE, bytes(rapdu))

@@ -10,17 +10,24 @@ module emu_tx (
     output wire [6:0] rd_addr,
     input  wire [7:0] rd_data,
     output reg        mod,
-    output reg        busy
+    output reg        busy,
+    output wire       bit_ev,           // trace: pulse at the start of every data / parity bit cell
+    output wire       bit_v,            // value of that bit as driven
+    output wire       bit_par           // that cell is the parity bit
 );
     reg [2:0] ph;                       // 0 idle, 1 init, 2 sof, 3 data, 4 eof
     reg [6:0] cnt;                      // clock in the bit cell
     reg [6:0] bytep;
     reg [3:0] bitp;                     // 0..7 data, 8 parity
     reg [7:0] curb, nextb;
+    reg [7:0] sh;                       // the data bits after the current one (shift register instead of a dynamic bit select)
     reg [2:0] ic;
     reg       bitv;
     assign rd_addr = (ph == 3'd1) ? 7'd0 : (bytep + 7'd1);
     wire par = ~(^curb);                // odd parity bit
+    assign bit_ev  = (ph == 3'd3) && (cnt == 7'd0);
+    assign bit_v   = bitv;
+    assign bit_par = (bitp == 4'd8);
 
     always @(posedge clk) begin
         if (rst) begin
@@ -42,14 +49,15 @@ module emu_tx (
                     cnt <= cnt + 7'd1;
                     if (cnt == 7'd127) begin
                         case (ph)
-                            3'd2: begin ph <= 3'd3; bitp <= 4'd0; bitv <= curb[0]; end
+                            3'd2: begin ph <= 3'd3; bitp <= 4'd0; bitv <= curb[0]; sh <= {1'b0, curb[7:1]}; end
                             3'd3: begin
                                 if (bitp == 4'd8) begin
                                     if (bytep + 7'd1 == len) begin ph <= 3'd4; end
-                                    else begin bytep <= bytep + 7'd1; curb <= nextb; bitp <= 4'd0; bitv <= nextb[0]; end
+                                    else begin bytep <= bytep + 7'd1; curb <= nextb; bitp <= 4'd0; bitv <= nextb[0]; sh <= {1'b0, nextb[7:1]}; end
                                 end else begin
                                     bitp <= bitp + 4'd1;
-                                    bitv <= (bitp == 4'd7) ? par : curb[bitp + 4'd1];
+                                    bitv <= (bitp == 4'd7) ? par : sh[0];
+                                    sh <= {1'b0, sh[7:1]};
                                 end
                             end
                             default: begin ph <= 3'd0; busy <= 1'b0; mod <= 1'b0; end   // end of the frame: one cell without modulation

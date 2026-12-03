@@ -9,18 +9,19 @@ MAX_PAYLOAD = 1200
 SAMPLES_PER_US = 13.56          # the time base of the frames is the 13.56 MHz sample clock
 
 # commands (host -> device); the response type is the command | 0x80
-CMD_INFO, CMD_START, CMD_STOP, CMD_STATUS, CMD_SET = 0x01, 0x02, 0x03, 0x04, 0x05
+CMD_INFO, CMD_START, CMD_STOP, CMD_STATUS, CMD_SET, CMD_BOOTSEL, CMD_FPGA_CFG = 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07
 CMD_REG_READ, CMD_REG_WRITE = 0x10, 0x11
-CMD_EMU_START, CMD_EMU_STOP, CMD_EMU_RESPONSE = 0x20, 0x21, 0x22
+CMD_EMU_START, CMD_EMU_STOP, CMD_EMU_RESPONSE, CMD_EMU_TRACE = 0x20, 0x21, 0x22, 0x23
+CMD_CAP_READ = 0x12
 RSP_FLAG = 0x80
 # events (device -> host)
-EVT_FRAME, EVT_EMU_APDU, EVT_EMU_STATE, EVT_GAIN, EVT_OVERFLOW, EVT_TEXT = 0x40, 0x41, 0x42, 0x43, 0x44, 0x45
+EVT_FRAME, EVT_EMU_APDU, EVT_EMU_STATE, EVT_GAIN, EVT_OVERFLOW, EVT_TEXT, EVT_EMU_TRACE = 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46
 
 STATUS_NAMES = {0: "ok", 1: "bad argument", 2: "wrong state", 3: "not supported", 4: "hardware error"}
 MODES = {"a": 0, "b": 1, "dual": 2, "auto": 3}          # auto = dual with automatic choice of the tag side
 FLAG_OS2, FLAG_OS3, FLAG_DETUNE = 1, 2, 4
 GAIN_AUTO = 0xFF
-FEATURES = {1: "type A", 2: "type B", 4: "dual", 8: "card emulation", 16: "oversampling x2", 32: "oversampling x3", 64: "detune switch"}
+FEATURES = {1: "type A", 2: "type B", 4: "dual", 8: "card emulation", 16: "oversampling x2", 32: "oversampling x3", 64: "detune switch", 128: "bootloader command"}
 
 # frame flags (firmware/proto/proto.h)
 FL_CRC_OK, FL_PARITY_ERR, FL_SHORT, FL_FRAMING_ERR, FL_TRUNCATED, FL_NO_CRC = 1, 2, 4, 8, 16, 32
@@ -218,6 +219,39 @@ class EmuState:
 
 
 @dataclass
+class EmuTrace:
+    """One frame on the air seen by the emulating board: from the reader (rx) or what the emulated card modulated (tx)."""
+    t_ms: int
+    rx: bool
+    flags: int
+    nbits: int
+    data: bytes
+    pauses: bytes = b""          # reader frames: spacing between the last pauses in clocks / 4 (13.56 MHz clocks; a bit cell is 128 clocks, so 32 here)
+
+    # flags of a reader frame: bit0 short frame, bit1 parity error, bit2 CRC ok, bit3 handled in hardware, bit4 framing valid, bit5 pause spacing bad, bit6 overflow, bit7 last pause was an X
+    # flags of a transmitted frame: bit1 = a parity bit that does not match its byte
+    @property
+    def problems(self) -> List[str]:
+        out = []
+        if self.rx:
+            if not self.flags & 0x10: out.append("framing invalid")
+            if self.flags & 0x20: out.append("pause spacing out of range")
+            if self.flags & 0x02: out.append("parity error")
+            if self.flags & 0x40: out.append("overflow")
+        elif self.flags & 0x02:
+            out.append("parity error in the bits sent")
+        return out
+
+    @staticmethod
+    def parse(d: bytes) -> "EmuTrace":
+        if len(d) < 9:
+            raise ProtocolError("short trace event")
+        t, direction, flags, nbits, n = struct.unpack("<IBBHB", d[:9])
+        pts = bytes(d[10 + n:10 + n + d[9 + n]]) if len(d) > 9 + n else b""
+        return EmuTrace(t, direction == 0, flags, nbits, bytes(d[9:9 + n]), pts)
+
+
+@dataclass
 class GainEvent:
     gain: int
     agc: bool
@@ -247,6 +281,8 @@ def parse_event(ptype: int, d: bytes):
         return GainEvent(g, bool(agc), rssi)
     if ptype == EVT_OVERFLOW and len(d) >= 4:
         return Overflow(struct.unpack("<I", d[:4])[0])
+    if ptype == EVT_EMU_TRACE:
+        return EmuTrace.parse(d)
     if ptype == EVT_TEXT:
         return Text(d.decode("utf-8", "replace"))
     return None

@@ -188,3 +188,16 @@ class Pcap(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFlash(unittest.TestCase):
+    def test_uf2_family_and_layout(self):
+        from nfcwhisper import flash as F
+        u = F.bin_to_uf2(bytes(range(256)) * 3 + b"xyz")
+        self.assertEqual(F.uf2_check(u), 4)
+        self.assertEqual(F.RP2040_FAMILY, 0xE48BFF56)          # value written by `picotool uf2 convert`; a wrong id is silently ignored by the ROM
+        import struct
+        self.assertEqual(struct.unpack_from("<IIIIIIII", u, 512)[3:], (0x10000100, 256, 1, 4, 0xE48BFF56))
+
+    def test_bootsel_command_id(self):
+        self.assertEqual(P.CMD_BOOTSEL, 0x06)

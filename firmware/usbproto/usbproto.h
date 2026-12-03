@@ -12,11 +12,11 @@
 
 /* packet types: commands 0x01..0x3F (host -> device), responses = command | 0x80 (device -> host), events 0x40..0x7F (device -> host) */
 enum {
-    UP_CMD_INFO = 0x01, UP_CMD_START = 0x02, UP_CMD_STOP = 0x03, UP_CMD_STATUS = 0x04, UP_CMD_SET = 0x05,
-    UP_CMD_REG_READ = 0x10, UP_CMD_REG_WRITE = 0x11,
-    UP_CMD_EMU_START = 0x20, UP_CMD_EMU_STOP = 0x21, UP_CMD_EMU_RESPONSE = 0x22,
+    UP_CMD_INFO = 0x01, UP_CMD_START = 0x02, UP_CMD_STOP = 0x03, UP_CMD_STATUS = 0x04, UP_CMD_SET = 0x05, UP_CMD_BOOTSEL = 0x06, UP_CMD_FPGA_CFG = 0x07,
+    UP_CMD_REG_READ = 0x10, UP_CMD_REG_WRITE = 0x11, UP_CMD_CAP_READ = 0x12,
+    UP_CMD_EMU_START = 0x20, UP_CMD_EMU_STOP = 0x21, UP_CMD_EMU_RESPONSE = 0x22, UP_CMD_EMU_TRACE = 0x23,
     UP_RSP_FLAG = 0x80,
-    UP_EVT_FRAME = 0x40, UP_EVT_EMU_APDU = 0x41, UP_EVT_EMU_STATE = 0x42, UP_EVT_GAIN = 0x43, UP_EVT_OVERFLOW = 0x44, UP_EVT_TEXT = 0x45
+    UP_EVT_FRAME = 0x40, UP_EVT_EMU_APDU = 0x41, UP_EVT_EMU_STATE = 0x42, UP_EVT_GAIN = 0x43, UP_EVT_OVERFLOW = 0x44, UP_EVT_TEXT = 0x45, UP_EVT_EMU_TRACE = 0x46
 };
 /* response status */
 enum { UP_OK = 0, UP_ERR_ARG = 1, UP_ERR_STATE = 2, UP_ERR_UNSUPPORTED = 3, UP_ERR_HW = 4 };
@@ -27,7 +27,7 @@ enum { UP_FLAG_OS2 = 1, UP_FLAG_OS3 = 2, UP_FLAG_DETUNE = 4 };
 /* UP_EVT_EMU_STATE */
 enum { UP_EMU_FIELD_OFF = 0, UP_EMU_FIELD_ON = 1, UP_EMU_DESELECTED = 2 };
 /* feature bits of the INFO response */
-enum { UP_FEAT_A = 1, UP_FEAT_B = 2, UP_FEAT_DUAL = 4, UP_FEAT_EMU = 8, UP_FEAT_OS2 = 16, UP_FEAT_OS3 = 32, UP_FEAT_DETUNE = 64 };
+enum { UP_FEAT_A = 1, UP_FEAT_B = 2, UP_FEAT_DUAL = 4, UP_FEAT_EMU = 8, UP_FEAT_OS2 = 16, UP_FEAT_OS3 = 32, UP_FEAT_DETUNE = 64, UP_FEAT_BOOTSEL = 128 };
 
 uint16_t up_crc16(const uint8_t *d, size_t n);
 size_t   up_cobs_encode(const uint8_t *in, size_t n, uint8_t *out);          /* out needs n + n / 254 + 1 bytes; returns the encoded length (no delimiter) */

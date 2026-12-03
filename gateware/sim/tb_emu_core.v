@@ -10,7 +10,8 @@ module tb_emu_core;
     reg carrier = 1;
     reg fw_wr = 0; reg [7:0] fw_wdata = 0; reg fw_ctl = 0; reg [7:0] fw_cdata = 0; reg fw_cmd = 0; reg [7:0] fw_cmddata = 0;
     wire mod, wr_en; wire [15:0] wr_data; wire [7:0] status;
-    emu_core dut (.clk(clk), .rst(rst), .en(en), .mon(mon), .uid7(uid7), .atqa(atqa), .sak(sak), .uid(uid), .fdt_adj(fdt_adj), .carrier(carrier),
+    wire [3:0] dbg_ev_all; wire dbg_ev_w = dbg_ev_all[0]; integer ev_cnt = 0; always @(posedge clk) if (dbg_ev_w) ev_cnt = ev_cnt + 1;
+    emu_core dut (.dbg_ev(dbg_ev_all), .dbg_cnt(), .clk(clk), .rst(rst), .en(en), .mon(mon), .uid7(uid7), .atqa(atqa), .sak(sak), .uid(uid), .fdt_adj(fdt_adj), .carrier(carrier),
                   .fw_wr(fw_wr), .fw_wdata(fw_wdata), .fw_ctl(fw_ctl), .fw_cdata(fw_cdata), .fw_cmd(fw_cmd), .fw_cmddata(fw_cmddata),
                   .mod(mod), .wr_en(wr_en), .wr_data(wr_data), .status(status));
 
@@ -100,7 +101,8 @@ module tb_emu_core;
 
     // ---- FIFO words
     reg [15:0] fw [0:511]; integer fwn = 0;
-    always @(posedge clk) if (wr_en) begin fw[fwn] <= wr_data; fwn <= fwn + 1; end
+    reg trace_on = 0; initial if ($test$plusargs("trace")) begin trace_on = 1; mon = 1; end   // +trace: monitor on, print every FIFO word
+    always @(posedge clk) if (wr_en) begin fw[fwn] <= wr_data; fwn <= fwn + 1; if (trace_on) $display("  fifo word %04x  (cycle %0d)", wr_data, cyc); end
 
     task fw_put(input [7:0] v); begin @(negedge clk); fw_wr = 1; fw_wdata = v; @(negedge clk); fw_wr = 0; end endtask
     task fw_go(input crc); begin @(negedge clk); fw_ctl = 1; fw_cdata = {6'b0, crc, 1'b1}; @(negedge clk); fw_ctl = 0; end endtask
@@ -167,6 +169,7 @@ module tb_emu_core;
         $display("  delay of the firmware answer after the frame: %0d clocks", mod_first - last_end);
         mod_first = -1;
         // a long I-block: 24 bytes, forwarded as words
+        repeat (1300) @(posedge clk);                 // a reader waits at least 1172 clocks after the end of the card frame
         fwn = 0;
         txb[0] = 8'h02; for (k0 = 1; k0 < 24; k0 = k0 + 1) txb[k0] = 8'h10 + k0; send_crc_frame(24);
         repeat (800) @(posedge clk);
@@ -179,6 +182,16 @@ module tb_emu_core;
         if (status[2:0] != 4) errors = errors + 1;
         txb[0] = 8'h26; send_frame(1, 1); expect_silence("REQA in halt");
         txb[0] = 8'h52; send_frame(1, 1); expect_answer(2, 1236, {48'b0, 8'h00, 8'h04}, "WUPA");
+        begin : evchk
+            integer c0; c0 = ev_cnt;
+            txb[0] = 8'h01; send_frame(1, 1); repeat (3000) @(posedge clk);
+            $display("dbg_ev pulses for a short frame 01: %0d (expect 1)", ev_cnt - c0);
+            if (ev_cnt - c0 != 1) errors = errors + 1;
+            c0 = ev_cnt; txb[0] = 8'h26; send_frame(1, 1); repeat (3000) @(posedge clk);
+            $display("dbg_ev pulses for REQA: %0d (expect 0)", ev_cnt - c0);
+            if (ev_cnt - c0 != 0) errors = errors + 1;
+        end
+        $display("dbg_ev pulses (REQA does not count, WUPA and HLTA frames... only short frames other than 26): %0d", ev_cnt);
         $display("RESULT: %0d error(s)", errors);
         $finish;
     end

@@ -36,13 +36,15 @@ Status codes: 0 OK, 1 bad argument, 2 wrong state, 3 not supported, 4 hardware e
 
 | Cmd | Name | Arguments | Response data |
 |---|---|---|---|
-| `0x01` | INFO | - | `protocol version u8` (1), `firmware version u16` (major in the high byte), `FPGA id u8` (0xA5), `FPGA gateware version u8`, `features u32` (bit0 type A, 1 type B, 2 dual, 3 card emulation, 4 oversampling x2, 5 x3, 6 detune switch), `board id` (8 bytes, unique ID of the flash chip) |
+| `0x01` | INFO | - | `protocol version u8` (1), `firmware version u16` (major in the high byte), `FPGA id u8` (0xA5), `FPGA gateware version u8`, `features u32` (bit0 type A, 1 type B, 2 dual, 3 card emulation, 4 oversampling x2, 5 x3, 6 detune switch, 7 bootloader command), `board id` (8 bytes, unique ID of the flash chip) |
 | `0x02` | START | `mode u8` (0 A, 1 B, 2 dual, 3 dual with automatic choice of the tag side), `flags u8` (bit0 oversampling x2, bit1 x3 (needs bit0), bit2 detune switch), `gain u8` (0..3 fixed gain index, `0xFF` automatic gain control) | - |
 | `0x03` | STOP | - | - |
 | `0x04` | STATUS | - | `state u8` (0 idle, 1 sniffing, 2 emulating), `mode u8`, `flags u8`, `gain u8`, `agc u8`, `fifo level u16`, `overflows u32` (number of FPGA FIFO overflows since START), `frames u32` (frame events since START), `protocol flags u8` (FPGA register 11), `A evidence u8`, `B evidence u8`, `gain lines u8` (register 15), `clip u8`, `rssi u16` (12 bit ADC value of the RSSI pin) |
 | `0x05` | SET | `flags u8`, `gain u8` (as in START), while sniffing: changes the settings and restarts the detectors (re-arm; times stay continuous) | - |
+| `0x06` | BOOTSEL | - | - (the device answers, then reboots into the ROM USB bootloader: `RPI-RP2` drive + PICOBOOT, the activity LED lights; works even if the FPGA did not configure). Feature bit 7. Also available: the Pico SDK's 1200 baud touch on the CDC port (handled in the USB interrupt, works while the main loop is busy) |
 | `0x10` | REG_READ | `address u8` | `value u8` (FPGA register, `firmware/app/fpga_if.h`) |
 | `0x11` | REG_WRITE | `address u8`, `value u8` | - |
+| `0x12` | CAP_READ | `start u16`, `count u16` (at most 500) | `count` x `u16` (little endian, 10 bit samples) of the debug sample capture memory of the FPGA (registers 32..37, 40..42, `gateware/rtl/sample_cap.v`): one request instead of 4 register accesses per sample. Debug only |
 | `0x20` | EMU_START | `uid length u8` (4 or 7), `uid[7]` (unused bytes 0), `atqa u16` (as sent on the air, low byte first; 0 = default for the UID length: 0x0004 for 4 bytes, 0x0044 for 7), `sak u8` (default 0x20), `reserved u8` (0) | - |
 | `0x21` | EMU_STOP | - | - |
 | `0x22` | EMU_RESPONSE | R-APDU bytes (including SW1 SW2), up to 1100 bytes | - (status 2 if no command is pending) |

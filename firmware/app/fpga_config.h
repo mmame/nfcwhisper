@@ -15,5 +15,13 @@
 #include <stddef.h>
 #include <stdint.h>
 bool fpga_configure(const uint8_t *rbf, size_t len);   /* true when CONF_DONE went high (up to 3 attempts) */
+/* FIRST BOARD RESULT (2026-12-02): the AG10K needs the bytes MSB first, i.e. the stored .rbf (bit-reversed for an LSB-first interface, see above) has to be reversed again on the way out:
+ * fpga_configure() therefore uses FPGA_CFG_REVERSE_BITS (without it nSTATUS dropped after the first 64 bytes at 10 MHz, 1 MHz and 100 kHz; with it CONF_DONE went high at 10 MHz and 1 MHz).
+ * Next time the gateware is rebuilt, generate the slave .rbf without -reverse and drop the runtime reversal. */
+/* diagnostic variant (USB command FPGA_CFG): one attempt with a chosen DCLK and options, and a report of how far it got */
+#define FPGA_CFG_REVERSE_BITS 1u    /* send every byte bit-reversed relative to the stored image */
+#define FPGA_CFG_CLK_IDLE_HIGH 2u   /* DCLK idles high (SPI mode 3) instead of low (mode 0) */
+typedef struct { uint32_t sent; uint8_t nstatus_released, done_before, nstatus_end, done_end; } fpga_cfg_report_t;
+bool fpga_configure_ex(const uint8_t *rbf, size_t len, uint32_t hz, unsigned flags, fpga_cfg_report_t *rep);
 const char *fpga_config_last_error(void);              /* text of the failure of the last attempt, "" after a success */
 #endif

@@ -18,6 +18,6 @@ spi_miso PIN_76
 irq PIN_77
 load_mod PIN_126
 detune_sw PIN_127
-# FIELD_CLK PIN_125 (plain I/O on the left side of the package, not used by the gateware yet)
+field_clk PIN_125
 gain_a PIN_49
 gain_b PIN_50

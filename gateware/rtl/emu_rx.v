@@ -23,6 +23,10 @@ module emu_rx (
     output reg         fe_crc_ok,       // CRC_A of the whole frame is valid (3 bytes or more)
     output reg         fe_ovf,          // more than 64 bytes
     output reg         fe_lastx,        // the last pause was a sequence X (last bit 1): frame delay 1236 instead of 1172
+    output reg [9:0]   fe_nbits,        // bits received (trace)
+    output reg         fe_bad,          // a pause spacing was out of range (trace)
+    output wire [127:0] pts_o,          // trace: spacing to the previous pause in clocks / 4 (saturating), newest in bits 7:0
+    output wire [4:0]  npt_o,           // number of valid entries (0..16)
     output reg [12:0]  fdt_cnt,
     output wire [71:0] hd,
     input  wire [5:0]  rd_addr,
@@ -43,11 +47,15 @@ module emu_rx (
     wire pe = ~car_d & car_s;                 // pause end
 
     reg [7:0] mem [0:63];
+    reg       mw_en; reg [5:0] mw_a; reg [7:0] mw_d;       // one registered write port (the tool cannot map a memory with several write sites)
+    always @(posedge clk) if (mw_en) mem[mw_a] <= mw_d;
     reg [71:0] hdr;
     assign hd = hdr;
     always @(posedge clk) rd_data <= mem[rd_addr];
 
     reg [11:0] tsp;                           // clocks since the last pause start (saturating)
+    reg [127:0] pts; reg [4:0] npt;
+    assign pts_o = pts; assign npt_o = npt;
     reg [11:0] hcur;                          // half cell index of the last pause (start of communication = 0)
     reg [9:0]  nb;                            // bits pushed
     reg [3:0]  bpos;                          // bit position in the 9 bit group
@@ -75,7 +83,7 @@ module emu_rx (
     wire v_short1 = (nb == 10'd8);                              // one bit too many, short frame
 
     always @(posedge clk) begin
-        pstart <= 1'b0; fe <= 1'b0;
+        pstart <= 1'b0; fe <= 1'b0; mw_en <= 1'b0;
         if (car_s == 1'b0 || pe) fdt_cnt <= 13'd0;
         else if (fdt_cnt != 13'h1FFF) fdt_cnt <= fdt_cnt + 13'd1;
         if (pe) fdt_cnt <= 13'd0;
@@ -89,9 +97,10 @@ module emu_rx (
                 tsp <= 12'd0;
                 if (!act) begin                                  // start of communication
                     act <= 1'b1; hcur <= 12'd0; nb <= 10'd0; nbytes <= 7'd0; bpos <= 4'd0; crc <= 16'h6363; bad <= 1'b0; perr <= 1'b0; ovf <= 1'b0;
-                    emit_n <= 3'd0; hdr <= 72'd0;
+                    emit_n <= 3'd0; hdr <= 72'd0; npt <= 5'd0;
                 end else begin
                     if (dh < 7'd2 || dh > 7'd5) bad <= 1'b1;
+                    pts <= {pts[119:0], (tsp[11:10] != 2'b00) ? 8'hFF : tsp[9:2]}; if (npt != 5'd16) npt <= npt + 5'd1;
                     hcur <= hnew;
                     emit_n <= cells[2:0]; emit_last <= hnew[0];
                 end
@@ -103,7 +112,7 @@ module emu_rx (
                     if ((^sh) == pbit) perr <= 1'b1;             // odd parity: data parity bit must be the inverse of the XOR of the data bits
                     if (nbytes == 7'd64) ovf <= 1'b1;
                     else begin
-                        mem[nbytes[5:0]] <= sh;
+                        mw_en <= 1'b1; mw_a <= nbytes[5:0]; mw_d <= sh;
                         if (nbytes < 7'd9) hdr[{nbytes[3:0], 3'b000} +: 8] <= sh;
                         crc <= crc_upd(crc, sh);
                         nbytes <= nbytes + 7'd1;
@@ -117,15 +126,15 @@ module emu_rx (
             if (act && tsp == 12'd400 && !ps) begin                // end of the frame
                 act <= 1'b0; fe <= 1'b1;
                 fe_lastx <= hcur[0];
-                fe_par_err <= perr; fe_ovf <= ovf;
+                fe_par_err <= perr; fe_ovf <= ovf; fe_nbits <= nb; fe_bad <= bad;
                 fe_ok <= 1'b0; fe_short <= 1'b0; fe_nbytes <= nbytes; fe_crc_ok <= 1'b0;
                 if (!bad && hcur != 12'd0) begin
                     if (v_short) begin                              // 7 bit frame, first bit in sh[1]
-                        fe_ok <= 1'b1; fe_short <= 1'b1; fe_nbytes <= 7'd1; mem[0] <= {1'b0, sh[7:1]}; hdr[7:0] <= {1'b0, sh[7:1]};
+                        fe_ok <= 1'b1; fe_short <= 1'b1; fe_nbytes <= 7'd1; mw_en <= 1'b1; mw_a <= 6'd0; mw_d <= {1'b0, sh[7:1]}; hdr[7:0] <= {1'b0, sh[7:1]};
                     end else if (v_full) begin
                         fe_ok <= 1'b1; fe_crc_ok <= (nbytes >= 7'd3) && (crc == 16'h0000);
                     end else if (last_z && v_short1) begin           // 8 bits pushed, the last one is the EOC zero: byte of the first 7 bits (first bit in sh[0])
-                        fe_ok <= 1'b1; fe_short <= 1'b1; fe_nbytes <= 7'd1; mem[0] <= {1'b0, sh[6:0]}; hdr[7:0] <= {1'b0, sh[6:0]};
+                        fe_ok <= 1'b1; fe_short <= 1'b1; fe_nbytes <= 7'd1; mw_en <= 1'b1; mw_a <= 6'd0; mw_d <= {1'b0, sh[6:0]}; hdr[7:0] <= {1'b0, sh[6:0]};
                     end else if (last_z && v_full1) begin
                         fe_ok <= 1'b1; fe_crc_ok <= (nbytes >= 7'd3) && (crc == 16'h0000);
                     end

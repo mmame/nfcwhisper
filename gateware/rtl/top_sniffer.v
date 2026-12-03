@@ -22,6 +22,7 @@ module top_sniffer (
     input  wire [9:0] adc_d,
     input  wire       adc_otr,
     output wire       adc_clk,
+    input  wire       field_clk,     // carrier comparator (LMV7219), used for the field-locked ADC sampling (fl_sampler.v)
     input  wire       spi_cs_n,
     input  wire       spi_sck,
     input  wire       spi_mosi,
@@ -52,7 +53,10 @@ module top_sniffer (
     reg [1:0] gain_s1 = 2'b00, gain_s2 = 2'b00;                 // synchroniser of the gain select inputs
     always @(posedge clk_f) begin gain_s1 <= {gain_b, gain_a}; gain_s2 <= gain_s1; end
     reg r_os3 = 1'b0;                                 // register 14 bit 0: with os2, three samples at 40.68 MS/s instead of two at 27.12 MS/s
-    reg [2:0] r_em = 3'd0; reg [7:0] r_atqa0 = 8'h04, r_atqa1 = 8'h00, r_sak = 8'h20, r_adj = 8'd0;
+    reg [9:0] cap_rd_f1, cap_rd_f2; reg cap_done_f1, cap_done_f2;
+    reg r_cap = 1'b0; reg [6:0] r_cap_len = 7'd5; reg [10:0] r_capa = 11'd0;     // debug sample capture (registers 32..37)
+    reg r_fl = 1'b0, r_man = 1'b0; reg [2:0] r_k = 3'd0;      // field-locked sampling (register 39): bit3 enable, bit4 manual phase, bits 2:0 offset k (or the phase)
+    reg [3:0] r_em = 4'd0; reg [7:0] r_atqa0 = 8'h04, r_atqa1 = 8'h00, r_sak = 8'h20, r_adj = 8'd0;
     reg [55:0] r_uid = 56'h0000_0000_0000_00; reg [7:0] em_st_f1, em_st_f2;
     reg txw_t = 1'b0, txc_t = 1'b0, cmd_t = 1'b0; reg [7:0] txw_d, txc_d, cmd_d;     // pulses to the slow domain: toggle plus data held
     wire [9:0]  level; wire f_empty, f_ovf;
@@ -90,7 +94,7 @@ module top_sniffer (
         6'd13: rg_rd = g2b(pbg2);
         6'd14: rg_rd = {7'b0, r_os3};
         6'd15: rg_rd = {6'b0, gain_s2[1], gain_s2[0]};          // levels of the gain select lines (bit0 GAIN_A, bit1 GAIN_B)
-        6'd16: rg_rd = {5'b0, r_em};
+        6'd16: rg_rd = {4'b0, r_em};
         6'd17: rg_rd = r_atqa0;
         6'd18: rg_rd = r_atqa1;
         6'd19: rg_rd = r_sak;
@@ -103,6 +107,19 @@ module top_sniffer (
         6'd26: rg_rd = r_uid[55:48];
         6'd27: rg_rd = r_adj;
         6'd30: rg_rd = em_st_f2;
+        6'd32: rg_rd = {4'b0, cap_dbg_f2[3], cap_dbg_f2[1:0], cap_done_f2};
+        6'd35: rg_rd = cap_rd_f2[7:0];
+        6'd36: rg_rd = {6'b0, cap_rd_f2[9:8]};
+        6'd37: rg_rd = {1'b0, r_cap_len};
+        6'd38: rg_rd = {fl_act, 1'b0, fl_sel, fl_e};
+        6'd43: rg_rd = em_cnt_f2[7:0];
+        6'd44: rg_rd = em_cnt_f2[15:8];
+        6'd45: rg_rd = em_cnt_f2[23:16];
+        6'd46: rg_rd = em_cnt_f2[31:24];
+        6'd47: rg_rd = em_cnt_f2[39:32];
+        6'd40: rg_rd = cap_wa_f2[7:0];
+        6'd41: rg_rd = {5'b0, cap_wa_f2[10:8]};
+        6'd39: rg_rd = {3'b0, r_man, r_fl, r_k};
         default: rg_rd = 8'h00;
     endcase
     reg rearm_t = 1'b0;                                      // toggles at every re-arm request
@@ -115,7 +132,7 @@ module top_sniffer (
             6'd5: r_on <= rg_wd;
             6'd6: r_off <= rg_wd;
             6'd14: r_os3 <= rg_wd[0];
-            6'd16: r_em <= rg_wd[2:0];
+            6'd16: r_em <= rg_wd[3:0];
             6'd17: r_atqa0 <= rg_wd;
             6'd18: r_atqa1 <= rg_wd;
             6'd19: r_sak <= rg_wd;
@@ -129,6 +146,12 @@ module top_sniffer (
             6'd27: r_adj <= rg_wd;
             6'd28: begin txw_d <= rg_wd; txw_t <= ~txw_t; end
             6'd29: begin txc_d <= rg_wd; txc_t <= ~txc_t; end
+            6'd32: r_cap <= rg_wd[0];
+            6'd33: r_capa[7:0] <= rg_wd;
+            6'd34: r_capa[10:8] <= rg_wd[2:0];
+            6'd37: r_cap_len <= rg_wd[6:0];
+            6'd42: r_evsel <= rg_wd[1:0];
+            6'd39: begin r_k <= rg_wd[2:0]; r_fl <= rg_wd[3]; r_man <= rg_wd[4]; end
             6'd31: begin cmd_d <= rg_wd; cmd_t <= ~cmd_t; end
             default: ;
         endcase
@@ -160,6 +183,14 @@ module top_sniffer (
     // three samples are summed and scaled by 683/2048 (about 1/3).
     reg  [2:0] ph = 3'd0, cq = 3'b000; reg ph_sync = 1'b0, clk27 = 1'b0, clk40 = 1'b0;
     reg  [9:0] cap_a, cap_b; reg [11:0] av;
+    // Card emulation: the ADC clock is not locked to the reader carrier (the 13.56 MHz oscillator is a few ppm off, so a single sample per carrier cycle beats through the carrier phase: the code sweeps
+    // rail to rail in about 10 ms and a pause can no longer be told from the carrier). With the three samples per cycle of the 40.68 MHz mode (120 degrees apart) the spread max - min is nearly
+    // independent of the phase (1.5 .. 1.73 x the amplitude, rail to rail when the signal clips) and drops to the noise floor in a pause: that is what the pause detector gets while emulating.
+    // Version 2: 20.34 MHz ADC clock (clk_f / 4, within the 35 MS/s of the ADC; 1.5 samples per carrier cycle, so three consecutive samples are 0, 120 and 240 degrees apart in carrier phase, in some order).
+    // The 40.68 MHz variant showed a residual twice-per-beat dip (the ADC does not deliver three independent samples at that rate).
+    reg  [1:0] q4 = 2'd0; reg clk20 = 1'b0; reg [9:0] w0, w1, e20, e20s;
+    wire [9:0] mx_ab = (adc_d > w0) ? adc_d : w0, mn_ab = (adc_d > w0) ? w0 : adc_d;
+    wire [9:0] mx_3 = (mx_ab > w1) ? mx_ab : w1, mn_3 = (mn_ab < w1) ? mn_ab : w1;
     always @(posedge clk_f) begin
         cq <= {cq[1:0], clk};
         if (!ph_sync && cq[1] && !cq[2]) begin ph <= 3'd0; ph_sync <= 1'b1; end
@@ -170,15 +201,22 @@ module top_sniffer (
         if (ph == 3'd3) cap_b <= adc_d;
         if (ph == 3'd4 && !r_os3) av <= {2'b0, cap_a} + {2'b0, adc_d};
         if (ph == 3'd5 &&  r_os3) av <= {2'b0, cap_a} + {2'b0, cap_b} + {2'b0, adc_d};
+        q4 <= q4 + 2'd1;
+        clk20 <= (q4 == 2'd1) || (q4 == 2'd2);                 // high while q4 = 2, 3: rising edge at the entry of q4 = 2
+        if (q4 == 2'd3) begin w0 <= adc_d; w1 <= w0; e20 <= mx_3 - mn_3; end   // sample taken two fast clocks (25 ns) after its launch edge
+        if (ph == 3'd2) e20s <= e20;                           // second stage: changes 2..4 fast clocks away from the clk edge that takes it over
     end
+    wire fl_clk; wire [9:0] fl_s; wire [2:0] fl_e, fl_sel; wire fl_act;
+    fl_sampler u_fl (.clk_f(clk_f), .ph(ph), .fclk(field_clk), .adc_d(adc_d), .k(r_k), .man(r_man), .adc_clk_o(fl_clk), .s_stage(fl_s), .e_f(fl_e), .sel(fl_sel), .active(fl_act));
+    wire emu_f = r_em[3];                                    // experimental: envelope mode (20.34 MHz ADC clock, phase independent spread of three samples, tracking baseline in the pause detector); off by default
     wire os2_f = r_ctrl[7];
-    assign adc_clk = os2_f ? (r_os3 ? clk40 : clk27) : clk;
-    reg [1:0] os2_s = 2'b00, os3_s = 2'b00;
-    always @(posedge clk) begin os2_s <= {os2_s[0], os2_f}; os3_s <= {os3_s[0], r_os3}; end
+    assign adc_clk = r_fl ? fl_clk : (emu_f ? clk20 : (os2_f ? (r_os3 ? clk40 : clk27) : clk));
+    reg [1:0] os2_s = 2'b00, os3_s = 2'b00, emv_s = 2'b00, fls_s = 2'b00;
+    always @(posedge clk) begin os2_s <= {os2_s[0], os2_f}; os3_s <= {os3_s[0], r_os3}; emv_s <= {emv_s[0], emu_f}; fls_s <= {fls_s[0], r_fl}; end
     wire [11:0] av_r = av + 12'd1;                           // rounded average of two samples
     wire [20:0] av3  = av * 10'd683 + 21'd1024;               // sum of three samples / 3, rounded (3069 * 683 + 1024 < 2^21)
     reg [9:0] s;
-    always @(posedge clk) s <= os2_s[1] ? (os3_s[1] ? av3[20:11] : av_r[10:1]) : adc_d;
+    always @(posedge clk) s <= fls_s[1] ? fl_s : emv_s[1] ? e20s : (os2_s[1] ? (os3_s[1] ? av3[20:11] : av_r[10:1]) : adc_d);
 
     // ---------------------------------------------------------------- slow domain: synchronised controls and the detectors
     reg [1:0] run_s = 2'b00, mode_s = 2'b00, dual_s = 2'b00, auto_s = 2'b00; reg [2:0] rearm_s = 3'b000;
@@ -198,7 +236,7 @@ module top_sniffer (
     wire tick, tick_v, cal_t; wire [14:0] thr;
     tag_a_det u_tag (.clk(clk), .rst(rst_d), .margin(mg2), .amp(amp), .valid(amp_v), .tick(tick), .tick_valid(tick_v), .calibrated(cal_t), .thr(thr));
     wire car, wp, wp_v, cal_r;
-    reader_a_det #(.W(10)) u_ra (.clk(clk), .rst(rst_d), .sample(s), .drop_on({on2, 2'b00}), .drop_off({off2, 2'b00}), .carrier(car), .win_pause(wp), .win_valid(wp_v), .calibrated(cal_r));
+    reader_a_det #(.W(10)) u_ra (.clk(clk), .rst(rst_d), .sample(s), .drop_on({on2, 2'b00}), .drop_off({off2, 2'b00}), .refr(fls_s[1] | emv_s[1]), .track(emv_s[1]), .carrier(car), .win_pause(wp), .win_valid(wp_v), .calibrated(cal_r));
     wire ev_v, ev_d, cal_b; wire [15:0] ev_t; wire pd_ap;
     reader_b_edge #(.W(10)) u_rb (.clk(clk), .rst(rst_d), .sample(s), .unlock(pd_ap), .edge_valid(ev_v), .edge_dir(ev_d), .edge_time(ev_t), .calibrated(cal_b));
     reg [6:0] hold_cnt;                           // 56 windows (about 7 etu = the minimum TR0 guard time) after every reader edge
@@ -244,11 +282,20 @@ module top_sniffer (
         txw_s <= {txw_s[1:0], txw_t}; txc_s <= {txc_s[1:0], txc_t}; cmd_s <= {cmd_s[1:0], cmd_t};
         e_atqa <= {r_atqa1, r_atqa0}; e_sak <= r_sak; e_adj <= r_adj; e_uid <= r_uid;
     end
+    // debug sample capture: control values slow -> fast through two flip-flops (quasi static), result back through two flip-flops (read after the data is stable)
+    reg [1:0] cap_arm_s = 2'b00; reg [10:0] capa_s1, capa_s2; reg [6:0] caplen_s1, caplen_s2; wire [9:0] cap_rd; wire cap_done;
+    always @(posedge clk) begin cap_arm_s <= {cap_arm_s[0], r_cap}; capa_s1 <= r_capa; capa_s2 <= capa_s1; caplen_s1 <= r_cap_len; caplen_s2 <= caplen_s1; end
+    wire [3:0] cap_dbg; reg [3:0] cap_dbg_f1, cap_dbg_f2;
+    wire [39:0] em_cnt; reg [39:0] em_cnt_f1, em_cnt_f2; always @(posedge clk) begin em_cnt_f1 <= em_cnt; em_cnt_f2 <= em_cnt_f1; end
+    wire [6:0] em_txlen; wire [3:0] em_dbg_ev; reg [1:0] r_evsel = 2'd0; reg [1:0] evsel_s1, evsel_s2; wire [10:0] cap_wa; reg [10:0] cap_wa_f1, cap_wa_f2;
+    sample_cap u_cap (.clk(clk), .arm(cap_arm_s[1]), .sample(s), .tx_busy(em_status[3]), .tx_len(em_txlen), .trig_len(caplen_s2), .ev(em_dbg_ev[evsel_s2]), .ra(capa_s2), .rd(cap_rd), .done(cap_done), .wa_o(cap_wa), .dbg_o(cap_dbg));
+    always @(posedge clk_f) begin cap_rd_f1 <= cap_rd; cap_rd_f2 <= cap_rd_f1; cap_done_f1 <= cap_done; cap_done_f2 <= cap_done_f1; cap_wa_f1 <= cap_wa; cap_wa_f2 <= cap_wa_f1; cap_dbg_f1 <= cap_dbg; cap_dbg_f2 <= cap_dbg_f1; end
+    always @(posedge clk) begin evsel_s1 <= r_evsel; evsel_s2 <= evsel_s1; end
     wire em_en = em_en_s[1] & run_s[1];
     wire em_wr_en; wire [15:0] em_wr_data;
     emu_core u_em (.clk(clk), .rst(rst_p), .en(em_en), .mon(em_mon_s[1]), .uid7(em_u7_s[1]), .atqa(e_atqa), .sak(e_sak), .uid(e_uid), .fdt_adj(e_adj), .carrier(car),
                    .fw_wr(txw_s[2] ^ txw_s[1]), .fw_wdata(txw_d), .fw_ctl(txc_s[2] ^ txc_s[1]), .fw_cdata(txc_d), .fw_cmd(cmd_s[2] ^ cmd_s[1]), .fw_cmddata(cmd_d),
-                   .mod(load_mod), .wr_en(em_wr_en), .wr_data(em_wr_data), .status(em_status));
+                   .mod(load_mod), .dbg_txlen(em_txlen), .dbg_cnt(em_cnt), .dbg_ev(em_dbg_ev), .wr_en(em_wr_en), .wr_data(em_wr_data), .status(em_status));
     assign wr_en   = em_en ? em_wr_en : pk_wr_en;
     assign wr_data = em_en ? em_wr_data : pk_wr_data;
 endmodule

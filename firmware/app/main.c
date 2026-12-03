@@ -6,8 +6,10 @@
 #include "pico/stdlib.h"
 #include "pico/stdio_usb.h"
 #include "pico/unique_id.h"
+#include "pico/bootrom.h"
 #include "hardware/adc.h"
 #include "hardware/gpio.h"
+#include "hardware/watchdog.h"
 #include "fpga_if.h"
 #include "fpga_config.h"
 #include "../proto/proto.h"
@@ -37,8 +39,10 @@ static uint32_t n_frames = 0, n_overflow = 0;
 static uint16_t words[2][256];                              /* DMA burst buffers */
 static unsigned pend_n = 0; static int pend_buf = 0;      /* words of the last DMA burst, decoded while the next burst runs */
 static emu_t emu; static bool field_on = false;
-#define FIELD_ON_ADC  120     /* RSSI (12 bit) above which a reader field counts as present; placeholder, to be calibrated on hardware */
-#define FIELD_OFF_ADC  60
+#define FIELD_ON_ADC  1000    /* RSSI (12 bit) above which a reader field counts as present (ACR122 on the board: about 2100, field off: about 12; measured 2026-12-02) */
+#define FIELD_OFF_ADC  500
+#define EMU_FL_K        3     /* offset of the field-locked sampling (gateware/rtl/fl_sampler.v), calibrated on this board with the raw capture: the idle carrier is flat at the top of the ADC range */
+#define EMU_DETUNE      0     /* detune switch during emulation: lowers the field amplitude at the ADC (clipping at gain x1 makes the subsampled pause detector phase dependent); experiment */
 #define EMU_GAIN_IDX    1     /* fixed gain index during emulation (the AGC is off); placeholder, to be tuned on hardware */
 static const uint16_t gain_x10[4] = { 20, 10, 43, 110 };      /* gain index = GAIN_A | GAIN_B << 1: x2 (power-up default), x1, x4.3, x11 */
 
@@ -119,6 +123,7 @@ static void write_thresholds(void)
 {
     unsigned g10 = gain_x10[gain_idx];
     unsigned on = (3 * g10 + 20) / 4, off = (15 * g10 / 10 + 10) / 4;
+    if (state == ST_EMU) { on = 64; off = 32; }           /* on the reader the ADC clips; a pause drops the level by about 500 counts, the small sniffer thresholds (48/24) let the pause end ripple count as extra pauses */
     fpga_reg_write(REG_DROP_ON, on > 255 ? 255 : on);
     fpga_reg_write(REG_DROP_OFF, off > 255 ? 255 : off);
 }
@@ -194,10 +199,37 @@ static void em_hw_tx(void *u, const uint8_t *f, unsigned n, bool crc) { (void)u;
 static void emu_state_event(uint8_t s) { send_packet(UP_EVT_EMU_STATE, &s, 1); }
 static void em_hw_cmd(void *u, uint8_t c)
 {
-    (void)u; fpga_reg_write(REG_EM_CMD, c);
-    if (c == 1) emu_state_event(UP_EMU_DESELECTED);                                     /* S(DESELECT) answered: halt */
+    (void)u;
+    /* S(DESELECT) answered. ISO 14443-3 would be a HALT (only WUPA wakes the card), but readers like the ACR122 poll with REQA only after a DESELECT
+       (measured with the FPGA counters: 79 REQA, no WUPA in 15 s), so the card would stay invisible. Go to IDLE instead: REQA and WUPA both start it again. */
+    fpga_reg_write(REG_EM_CMD, c == 1 ? 2 : c);
+    if (c == 1) emu_state_event(UP_EMU_DESELECTED);
 }
 static uint32_t em_now(void *u) { (void)u; return to_ms_since_boot(get_absolute_time()); }
+
+/* ---------------------------------------------------------------- air interface trace of the emulation (ring buffer, readable without a live link) */
+#define TR_N 128
+#define TR_D 40
+typedef struct { uint32_t t; uint16_t nbits; uint8_t dir, flags, n, npt; uint8_t d[TR_D]; uint8_t pt[16]; } trace_t;
+static trace_t tr[TR_N]; static unsigned tr_head, tr_count; static uint32_t tr_total, tr_noise; static bool tr_live = false;     /* tr_noise: reader 'frames' of fewer than 7 bits (pause detector glitches), counted, not stored */
+static void trace_send(const trace_t *e)
+{
+    uint8_t b[9 + TR_D + 1 + 16];
+    up_put32(b, e->t); b[4] = e->dir; b[5] = e->flags; up_put16(b + 6, e->nbits); b[8] = e->n; memcpy(b + 9, e->d, e->n);
+    b[9 + e->n] = e->npt; memcpy(b + 10 + e->n, e->pt, e->npt);                        /* after the data: number of pause spacings and the spacings (clocks / 4) */
+    send_packet(UP_EVT_EMU_TRACE, b, 10u + e->n + e->npt);
+}
+static void em_trace(void *u, uint8_t dir, uint8_t flags, uint16_t nbits, const uint8_t *data, unsigned len, const uint8_t *pts, unsigned npt)
+{
+    (void)u;
+    if (dir == 0 && len == 0 && nbits < 7) { tr_noise++; return; }
+    trace_t *e = &tr[tr_head];
+    e->t = to_ms_since_boot(get_absolute_time()); e->dir = dir; e->flags = flags; e->nbits = nbits;
+    e->n = (uint8_t)(len > TR_D ? TR_D : len); memcpy(e->d, data, e->n);
+    e->npt = (uint8_t)(npt > 16 ? 16 : npt); if (e->npt) memcpy(e->pt, pts, e->npt);
+    tr_head = (tr_head + 1) % TR_N; if (tr_count < TR_N) tr_count++; tr_total++;
+    if (tr_live) trace_send(e);
+}
 static void em_host_apdu(void *u, const uint8_t *a, unsigned n) { (void)u; send_packet(UP_EVT_EMU_APDU, a, n); }
 
 static void emu_stop(void)
@@ -210,12 +242,14 @@ static void emu_start(const uint8_t *uid, unsigned n, uint16_t atqa, uint8_t sak
 {
     if (atqa == 0) atqa = (n == 7) ? 0x0044 : 0x0004;
     if (state == ST_SNIFF) { fpga_reg_write(REG_CTRL, 0); a_flush(&adec); b_flush(&bdec); pend_n = 0; }
-    agc_on = false; set_gain(EMU_GAIN_IDX); mode_b = false; mode_dual = false; mode_auto = false; os2 = false; os3 = false; tune_sw = false;
+    agc_on = false; set_gain(EMU_GAIN_IDX); mode_b = false; mode_dual = false; mode_auto = false; os2 = false; os3 = false; tune_sw = EMU_DETUNE;
     fpga_reg_write(REG_OS3, 0);
+    fpga_reg_write(REG_FL, 0x08 | EMU_FL_K);                           /* sample the ADC once per carrier cycle at the carrier peak (the local oscillator beats against the reader carrier) */
+    state = ST_EMU; write_thresholds(); state = ST_IDLE;
     fpga_reg_write(REG_CTRL, CTRL_FLUSH);
     fpga_emu_config(uid, n, atqa, sak);
     emu_reset(&emu);
-    fpga_reg_write(REG_CTRL, CTRL_RUN | CTRL_REARM);
+    fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_REARM);
     field_on = false; state = ST_EMU;
 }
 
@@ -226,13 +260,14 @@ static void emu_field_task(void)
     next = make_timeout_time_ms(20);
     unsigned v = rssi_avg(16);
     if (!field_on && v > FIELD_ON_ADC) {
-        field_on = true;
-        sleep_ms(5);                                                       /* let the detector settle, then take the idle baseline of the pause detector with the carrier on */
+        sleep_ms(30);                                                      /* let the reader field settle (a baseline taken while it is still rising makes the pause detector chatter), then take the idle baseline of the pause detector with the carrier on */
+        if (rssi_avg(16) < FIELD_ON_ADC) return;                           /* it was only a glitch */
+        field_on = true; gpio_put(PIN_LED, 1);
         fpga_reg_write(REG_EM_CMD, 2); emu_reset(&emu);
         fpga_reg_write(REG_CTRL, CTRL_RUN | CTRL_REARM);
         emu_state_event(UP_EMU_FIELD_ON);
     } else if (field_on && v < FIELD_OFF_ADC) {
-        field_on = false;
+        field_on = false; gpio_put(PIN_LED, 0);
         fpga_reg_write(REG_EM_CMD, 2); emu_reset(&emu);
         emu_state_event(UP_EMU_FIELD_OFF);
     }
@@ -259,7 +294,7 @@ static void cmd_info(uint8_t id)
     pico_unique_board_id_t bid; pico_get_unique_board_id(&bid);
     *p++ = UP_VERSION; up_put16(p, FW_VERSION); p += 2;
     *p++ = fpga_ok ? fpga_reg_read(REG_ID) : 0; *p++ = fpga_ok ? fpga_reg_read(REG_VERSION) : 0;
-    up_put32(p, UP_FEAT_A | UP_FEAT_B | UP_FEAT_DUAL | UP_FEAT_EMU | UP_FEAT_OS2 | UP_FEAT_OS3 | UP_FEAT_DETUNE); p += 4;
+    up_put32(p, UP_FEAT_A | UP_FEAT_B | UP_FEAT_DUAL | UP_FEAT_EMU | UP_FEAT_OS2 | UP_FEAT_OS3 | UP_FEAT_DETUNE | UP_FEAT_BOOTSEL); p += 4;
     memcpy(p, bid.id, 8); p += 8;
     respond(UP_CMD_INFO, id, UP_OK, d, (size_t)(p - d));
     if (!fpga_ok) { send_text("FPGA configuration failed:"); send_text(fpga_config_last_error()); }
@@ -283,8 +318,30 @@ static void handle_packet(uint8_t type, const uint8_t *pl, size_t len)
 {
     if (type == 0 || type >= 0x40 || len < 1) return;                  /* only commands with a request id */
     uint8_t id = pl[0]; const uint8_t *a = pl + 1; size_t na = len - 1;
-    if (!fpga_ok && type != UP_CMD_INFO && type != UP_CMD_STATUS) { respond(type, id, UP_ERR_HW, NULL, 0); return; }
+    if (!fpga_ok && type != UP_CMD_INFO && type != UP_CMD_STATUS && type != UP_CMD_BOOTSEL && type != UP_CMD_FPGA_CFG) { respond(type, id, UP_ERR_HW, NULL, 0); return; }   /* BOOTSEL must work without an FPGA: it is the way to load new firmware */
     switch (type) {
+    case UP_CMD_FPGA_CFG: {
+        /* diagnostics: (re)configure the FPGA once with DCLK = khz kHz (0 = 10 MHz) and options (bit0 reverse bits, bit1 DCLK idle high); answer: ok u8, bytes sent u32, nSTATUS after release u8, CONF_DONE before u8, nSTATUS end u8, CONF_DONE end u8, then the error text */
+        if (na != 3 || (a[2] & ~3u)) { respond(type, id, UP_ERR_ARG, NULL, 0); break; }
+        stop_all();
+        uint32_t khz = up_get16(a); fpga_cfg_report_t r;
+        bool ok = fpga_configure_ex(fpga_rbf, fpga_rbf_len, khz ? khz * 1000u : 10000000u, a[2], &r);
+        if (ok) { fpga_init(); ok = (fpga_reg_read(REG_ID) == 0xA5); }
+        fpga_ok = ok;
+        uint8_t d[9 + 100], *q = d; const char *e = ok ? "" : fpga_config_last_error();
+        *q++ = ok; up_put32(q, r.sent); q += 4; *q++ = r.nstatus_released; *q++ = r.done_before; *q++ = r.nstatus_end; *q++ = r.done_end;
+        size_t el = strlen(e); if (el > 100) el = 100; memcpy(q, e, el);
+        respond(type, id, UP_OK, d, 9 + el);
+        break; }
+    case UP_CMD_BOOTSEL:
+        /* reboot into the ROM USB bootloader (RPI-RP2 drive + PICOBOOT), no BOOTSEL button needed; the LED lights while the bootloader runs. The answer is sent first and given time to leave. */
+        if (na != 0) { respond(type, id, UP_ERR_ARG, NULL, 0); break; }
+        stop_all();
+        respond(type, id, UP_OK, NULL, 0);
+        stdio_flush();
+        sleep_ms(100);
+        reset_usb_boot(1u << PIN_LED, 0);                                   /* does not return */
+
     case UP_CMD_INFO: cmd_info(id); break;
     case UP_CMD_STATUS: cmd_status(id); break;
     case UP_CMD_START:
@@ -311,12 +368,36 @@ static void handle_packet(uint8_t type, const uint8_t *pl, size_t len)
         if (na != 2 || a[0] > 0x3F) { respond(type, id, UP_ERR_ARG, NULL, 0); break; }
         fpga_reg_write(a[0], a[1]); respond(type, id, UP_OK, NULL, 0);
         break;
+    case UP_CMD_CAP_READ:                       /* debug sample capture (FPGA registers 33..36): start u16, count u16 (max 500) -> count x u16 (10 bit samples, little endian) */
+        if (na != 4 || up_get16(a + 2) > 500) { respond(type, id, UP_ERR_ARG, NULL, 0); break; }
+        {
+            static uint8_t cb[1000]; unsigned st0 = up_get16(a), n = up_get16(a + 2);
+            for (unsigned i = 0; i < n; i++) {
+                unsigned ad = (st0 + i) & 0x7FFu;
+                fpga_reg_write(REG_CAP_ADDR_LO, (uint8_t)ad); fpga_reg_write(REG_CAP_ADDR_HI, (uint8_t)(ad >> 8));
+                cb[2 * i] = fpga_reg_read(REG_CAP_DATA_LO); cb[2 * i + 1] = fpga_reg_read(REG_CAP_DATA_HI) & 3u;
+            }
+            respond(type, id, UP_OK, cb, 2 * n);
+        }
+        break;
     case UP_CMD_EMU_START:
         if (na != 12 || (a[0] != 4 && a[0] != 7)) { respond(type, id, UP_ERR_ARG, NULL, 0); break; }
         respond(type, id, UP_OK, NULL, 0);
         emu_start(a + 1, a[0], up_get16(a + 8), a[10]);
         break;
     case UP_CMD_EMU_STOP: stop_all(); respond(type, id, UP_OK, NULL, 0); break;
+    case UP_CMD_EMU_TRACE: {                                             /* action u8: bit0 replay the ring as UP_EVT_EMU_TRACE events (oldest first), bit1 clear it afterwards, bit2 live events on, bit3 live events off */
+        if (na != 1) { respond(type, id, UP_ERR_ARG, NULL, 0); break; }
+        uint8_t act = a[0];
+        if (act & 4) tr_live = true;
+        if (act & 8) tr_live = false;
+        unsigned cnt = tr_count, first = (tr_head + TR_N - tr_count) % TR_N;
+        if (act & 1) for (unsigned i = 0; i < cnt; i++) { trace_send(&tr[(first + i) % TR_N]); watchdog_update(); }
+        uint8_t d[11]; up_put16(d, (uint16_t)cnt); up_put32(d + 2, tr_total); d[6] = tr_live ? 1 : 0; up_put32(d + 7, tr_noise);
+        if (act & 2) { tr_head = 0; tr_count = 0; tr_total = 0; tr_noise = 0; }
+        respond(type, id, UP_OK, d, sizeof d);
+        break;
+    }
     case UP_CMD_EMU_RESPONSE:
         if (state != ST_EMU || !emu_host_rapdu(&emu, a, (unsigned)na)) respond(type, id, UP_ERR_STATE, NULL, 0); else respond(type, id, UP_OK, NULL, 0);
         break;
@@ -328,7 +409,7 @@ static void usb_task(void)
 {
     static bool was_connected;
     bool c = stdio_usb_connected();
-    if (!c) { if (was_connected) { stop_all(); up_rx_init(&rx); } was_connected = false; return; }     /* the host closed the port: stop */
+    if (!c) { if (was_connected) { if (state != ST_EMU) stop_all(); up_rx_init(&rx); } was_connected = false; return; }     /* the host closed the port: stop sniffing; emulation keeps running on its own until the next START/STOP (a flaky USB link must not end a bench measurement) */
     was_connected = true;
     for (int i = 0; i < 512; i++) {
         int ch = getchar_timeout_us(0);
@@ -351,11 +432,21 @@ int main(void)
     if (fpga_ok) fpga_ok = (fpga_reg_read(REG_ID) == 0xA5);
     agc_init(&agc);
     up_rx_init(&rx);
-    emu_ops_t eo = { em_hw_tx, em_hw_cmd, em_host_apdu, em_now, NULL };
+    emu_ops_t eo = { em_hw_tx, em_hw_cmd, em_host_apdu, em_now, em_trace, NULL };
     emu_init(&emu, &eo, 8, 10);                       /* FWI 8 (77 ms), WTX multiplier 10 */
     int fill = 0;
+    watchdog_enable(8000, true);                      /* a hang in the main loop reboots the board after 8 s (the maximum) instead of needing a replug */
+    bool auto_done = false;
     for (;;) {
+        watchdog_update();
         usb_task();
+        if (!auto_done) {                             /* bench mode without a host: no host has opened the port 2.5 s after boot, so emulate UID 11223344 by itself (the LED shows the reader field) */
+            if (stdio_usb_connected()) auto_done = true;
+            else if (fpga_ok && state == ST_IDLE && to_ms_since_boot(get_absolute_time()) > 2500) {
+                static const uint8_t auto_uid[4] = { 0x11, 0x22, 0x33, 0x44 };
+                auto_done = true; emu_start(auto_uid, 4, 0, 0x20);
+            }
+        }
         if (state == ST_EMU) { emu_field_task(); emu_drain(); emu_poll(&emu); continue; }
         if (state != ST_SNIFF) { pend_n = 0; continue; }
         agc_task();

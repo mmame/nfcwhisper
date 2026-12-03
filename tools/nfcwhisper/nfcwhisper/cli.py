@@ -51,6 +51,24 @@ def cmd_status(args):
     return 0
 
 
+def cmd_bootsel(args):
+    from . import flash as F
+    print("bootloader at", F.enter_bootloader(args.port))
+    return 0
+
+
+def cmd_flash(args):
+    from . import flash as F
+    return 0 if F.flash(args.image, args.port) else 1
+
+
+def cmd_fpgacfg(args):
+    with _open(args) as d:
+        r = d.fpga_cfg(args.khz, args.reverse, args.idle_high)
+        print("ok" if r["ok"] else "FAILED", "| bytes accepted: %d | nSTATUS after release %d, CONF_DONE before %d | at the end: nSTATUS %s, CONF_DONE %s" % (r["sent"], r["nstatus_after_release"], r["conf_done_before"], r["nstatus_end"], r["conf_done_end"]), r["error"])
+    return 0 if r["ok"] else 1
+
+
 def cmd_sniff(args):
     pcap = PcapWriter(args.pcap) if args.pcap else None
     out = open(args.jsonl, "w") if args.jsonl else None
@@ -147,6 +165,77 @@ def cmd_emulate(args):
     return 0
 
 
+def _name_rx(data: bytes, short: bool) -> str:
+    if short:
+        return {0x26: "REQA", 0x52: "WUPA"}.get(data[0] if data else -1, "short frame")
+    if len(data) == 2 and data[1] == 0x20 and data[0] in (0x93, 0x95, 0x97):
+        return "ANTICOLLISION CL%d" % ((data[0] - 0x91) // 2)
+    if len(data) == 9 and data[1] == 0x70 and data[0] in (0x93, 0x95, 0x97):
+        return "SELECT CL%d" % ((data[0] - 0x91) // 2)
+    if data[:2] == bytes([0x50, 0x00]): return "HLTA"
+    if data[:1] == bytes([0xE0]): return "RATS"
+    return "frame"
+
+
+def _crc_a(data: bytes) -> bytes:
+    c = 0x6363
+    for b in data:
+        b ^= c & 0xFF; b ^= (b << 4) & 0xFF
+        c = (c >> 8) ^ (b << 8) ^ (b << 3) ^ (b >> 4)
+        c &= 0xFFFF
+    return bytes([c & 0xFF, c >> 8])
+
+
+def cmd_emutrace(args):
+    """Prints the air interface trace of the emulating board: what the reader sent (also what the board rejected) and what the emulated card really modulated."""
+    with _open(args) as d:
+        info = d.emu_trace(replay=not args.live, clear=args.clear, live=True if args.live else None)
+        print("device: %d frames stored, %d since the last clear (+ %d pause detector glitches not stored), live events %s" % (info["stored"], info["total"], info["noise"], "on" if info["live"] else "off"), file=sys.stderr)
+        evs = []
+        end = time.monotonic() + (args.live if args.live else 0.5)
+        while time.monotonic() < end:
+            ev = d.next_event(0.05)
+            if isinstance(ev, P.EmuTrace):
+                evs.append(ev); _print_trace(ev, args)
+        if args.live:
+            d.emu_trace(replay=False, live=False)
+        steps = {}
+        last = None
+        for ev in evs:
+            if ev.rx:
+                name = _name_rx(ev.data, bool(ev.flags & 1)); last = name; steps[name] = steps.get(name, 0) + 1
+        if evs:
+            print("summary: " + ", ".join("%d x %s" % (n, k) for k, n in steps.items()), file=sys.stderr)
+    return 0
+
+
+_last_rx = {"name": None, "data": b""}
+
+
+def _print_trace(ev, args):
+    h = ev.data.hex(" ")
+    if ev.rx:
+        name = _name_rx(ev.data, bool(ev.flags & 1)); _last_rx["name"] = name; _last_rx["data"] = ev.data
+        extra = ""
+        if len(ev.data) >= 3 and not ev.flags & 1 and ev.flags & 0x10:
+            extra = "  CRC %s" % ("ok" if ev.flags & 4 else "BAD")
+        print("%9.3f s  RX  %-28s %-20s %3d bits%s%s" % (ev.t_ms / 1000, h, name, ev.nbits, extra, ("  !! " + ", ".join(ev.problems)) if ev.problems else ""))
+        if ev.pauses and (ev.problems or getattr(args, "pauses", False)):
+            print("              pause spacings (clocks, 128 = one bit cell): " + " ".join(str(x * 4) for x in ev.pauses))
+    else:
+        name = {"REQA": "ATQA", "WUPA": "ATQA"}.get(_last_rx["name"] or "", None)
+        note = ""
+        if (_last_rx["name"] or "").startswith("ANTICOLLISION"):
+            name = "UID part + BCC"
+            if len(ev.data) == 5 and ev.data[0] ^ ev.data[1] ^ ev.data[2] ^ ev.data[3] != ev.data[4]:
+                note = "  BCC WRONG"
+        elif (_last_rx["name"] or "").startswith("SELECT"):
+            name = "SAK + CRC"
+            if len(ev.data) == 3 and _crc_a(ev.data[:1]) != ev.data[1:]:
+                note = "  CRC WRONG"
+        print("%9.3f s  TX  %-28s %-20s%s%s" % (ev.t_ms / 1000, h, name or "answer", note, ("  !! " + ", ".join(ev.problems)) if ev.problems else ""))
+
+
 def cmd_reg(args):
     with _open(args) as d:
         if args.value is None:
@@ -163,6 +252,15 @@ def main(argv=None):
     sub.add_parser("ports", help="list NFCwhisper devices").set_defaults(fn=cmd_ports)
     sub.add_parser("info", help="protocol, firmware and FPGA versions").set_defaults(fn=cmd_info)
     sub.add_parser("status", help="state of the device").set_defaults(fn=cmd_status)
+    sub.add_parser("bootsel", help="reboot into the USB bootloader (RPI-RP2 drive), no button needed").set_defaults(fn=cmd_bootsel)
+    fc = sub.add_parser("fpgacfg", help="diagnostics: configure the FPGA once more with a chosen DCLK / options and report how far it got")
+    fc.add_argument("--khz", type=int, default=0, help="DCLK in kHz (default 10000)")
+    fc.add_argument("--reverse", action="store_true", help="send every byte bit-reversed relative to the stored image")
+    fc.add_argument("--idle-high", action="store_true", help="DCLK idles high (SPI mode 3)")
+    fc.set_defaults(fn=cmd_fpgacfg)
+    fl = sub.add_parser("flash", help="load firmware (.uf2 or .bin) through the bootloader and wait for the device to come back")
+    fl.add_argument("image")
+    fl.set_defaults(fn=cmd_flash)
     sn = sub.add_parser("sniff", help="listen to a reader and a card, print the frames, optionally write PCAP / JSON lines")
     sn.add_argument("--mode", choices=sorted(P.MODES), default="a", help="a, b, dual (both at the same time), auto (dual with automatic choice of the tag side)")
     sn.add_argument("--gain", default="auto", help="auto or an index 0..3 (x2, x1, x4.3, x11)")
@@ -186,6 +284,11 @@ def main(argv=None):
     em.add_argument("--response", type=_hex, default=bytes.fromhex("9000"), help="R-APDU for every command (hex, default 9000)")
     em.add_argument("--duration", type=float, help="seconds (default: until Ctrl+C)")
     em.set_defaults(fn=cmd_emulate)
+    et = sub.add_parser("emutrace", help="show what the emulating board saw and sent on the air (reader frames incl. rejected ones, bits really modulated)")
+    et.add_argument("--live", type=float, metavar="SECONDS", help="stream for this long instead of reading the stored trace")
+    et.add_argument("--clear", action="store_true", help="empty the trace buffer afterwards")
+    et.add_argument("--pauses", action="store_true", help="show the measured pause spacings of every reader frame, not only of the faulty ones")
+    et.set_defaults(fn=cmd_emutrace)
     rg = sub.add_parser("reg", help="read or write an FPGA register (debug)")
     rg.add_argument("address", type=lambda s: int(s, 0))
     rg.add_argument("value", type=lambda s: int(s, 0), nargs="?")

@@ -93,7 +93,7 @@ void fpga_emu_config(const uint8_t *uid, unsigned uid_len, uint16_t atqa, uint8_
     for (unsigned i = 0; i < 7; i++) fpga_reg_write((uint8_t)(REG_EM_UID + i), i < uid_len ? uid[i] : 0);
     fpga_reg_write(REG_EM_ATQA0, (uint8_t)atqa); fpga_reg_write(REG_EM_ATQA1, (uint8_t)(atqa >> 8));
     fpga_reg_write(REG_EM_SAK, sak);
-    fpga_reg_write(REG_EM_CTRL, (uint8_t)(0x01 | (uid_len == 7 ? 0x02 : 0)));
+    fpga_reg_write(REG_EM_CTRL, (uint8_t)(0x01 | (uid_len == 7 ? 0x02 : 0) | 0x04));   /* bit 2: monitor, the gateware reports every reader frame and every transmitted frame (trace) */
 }
 
 void fpga_emu_tx(const uint8_t *frame, unsigned len, bool append_crc)
