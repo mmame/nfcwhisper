@@ -239,7 +239,8 @@ The two select lines of the gain multiplexer (74HC4052, `GAIN_A` / `GAIN_B`, dri
   writer and bursts sized by the FIFO level; the old slave gives 2 errors, the new one 0.
 * `rtl/reader_a_det.v`, relative pause thresholds (`frac`, register 39 bit 5, used by the sniffer with field locked sampling): a pause must stay low for 16 samples.
   Before, the dips of the card's subcarrier were reported as reader pauses. Test `sim/tb_frac.v`: card modulation gives 0 pauses, a 2 us pause gives 1.
-* Debug capture (`rtl/sample_cap.v`): writing register 43 sets the post-trigger length to 64 + 8 * value samples (reads of 43..47 are still the emulation
-  counters). Register 42 trigger 4 = end of a reader frame seen by the sniffer's type A detector. Triggers 5 and 6 (frame end with at least 6 / 14 pauses) never
+* Debug capture (`rtl/sample_cap.v`): writing register 43 sets the post-trigger length to 64 + 8 * value samples for 0..127 and 64 + 256 * (value - 128)
+  for 128..255, up to 2.4 ms, which reaches card answers long after the reader frame (test `sim/tb_cap_post.v`). Reads of 43..47 are still the emulation
+  counters. Register 42 trigger 4 = end of a reader frame seen by the sniffer's type A detector. Triggers 5 and 6 (frame end with at least 6 / 14 pauses) never
   fired on the board; the cause was not found.
 * All top level tests pass (`tb_top_sniffer` 46 words, 0 errors; `tb_top_emu` 0 errors; `tb_top_sniffer_b` ok). Supra: 4813 LUTs, Fmax 91.2 MHz in the 81 MHz domain.

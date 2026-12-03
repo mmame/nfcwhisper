@@ -34,6 +34,7 @@ Registers: `firmware/app/fpga_if.h` (ctrl, margin, FIFO level, id 0xA5, pause th
   * a cell with no ticks or a tie is an erasure, and the frame ends after the last decided cell;
   * one erasure per byte is restored from the odd parity (the CRC catches a wrong repair);
   * the grid is placed at the offset of -3..+3 windows from the first tick that gives the clearest decisions, because the first tick of a weak answer comes late;
+  * a frame with fewer than 8 ticks followed by more than 12 windows without subcarrier restarts at the next tick. Raw captures of missed answers showed the cause: the field locked sampling switching to the next phase step makes a level step with spikes 16 samples apart (like the subcarrier), 2 to 3 bit cells before the answer;
   * a tag frame is dropped when a reader pause starts within its first 4 bit cells, since the tag detector reacts to the reader's modulation up to about 30 us before the pause is confirmed.
 
   Result at x2: 31 to 42 CRC-ok card frames per activation, up from 22 to 29.

@@ -38,7 +38,7 @@ typedef struct {
     /* reader */
     bool r_active; uint32_t r_start, r_last_end; uint16_t r_np; uint32_t r_pause[512]; bool r_in_pause; uint32_t r_pause_start;
     /* tag */
-    bool t_active; uint32_t t_start, t_last_tick; uint16_t t_n; uint8_t t_ticks[A_MAXWIN];
+    bool t_active; uint32_t t_start, t_last_tick; uint16_t t_n; uint8_t t_nticks; uint8_t t_ticks[A_MAXWIN];
 } a_dec_t;
 void a_init(a_dec_t *d, pf_cb cb, void *user);
 void a_feed_word(a_dec_t *d, uint16_t w);

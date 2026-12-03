@@ -13,7 +13,7 @@ module sample_cap (
     input  wire [6:0]  tx_len,
     input  wire [6:0]  trig_len,
     input  wire        ev,
-    input  wire [7:0]  post_x8,          // history mode: samples recorded after the trigger = 64 + 8 * post_x8 (0 = 64 as before)
+    input  wire [7:0]  post_x8,          // history mode: samples recorded after the trigger = 64 + 8 * post_x8 for 0..127, 64 + 256 * (post_x8 - 128) for 128..255 (up to 2.4 ms: card answers long after the reader frame)
     input  wire [10:0] ra,
     output reg  [9:0]  rd,
     output reg         done,
@@ -27,22 +27,22 @@ module sample_cap (
     reg        ev_seen;
     assign dbg_o = {ev_seen, 1'b0, st};
     always @(posedge clk) if (!arm) ev_seen <= 1'b0; else if (ev) ev_seen <= 1'b1;
-    reg        busy_d; reg [2:0] dec; reg [10:0] post;
+    reg        busy_d; reg [2:0] dec; reg [14:0] post;
     wire       hist = (trig_len == 7'd126);
     always @(posedge clk) begin
         we <= 1'b0; busy_d <= tx_busy;
-        if (!arm) begin st <= 2'd0; done <= 1'b0; wa <= 11'd0; dec <= 3'd0; post <= 11'd0; end
+        if (!arm) begin st <= 2'd0; done <= 1'b0; wa <= 11'd0; dec <= 3'd0; post <= 15'd0; end
         else case (st)
             2'd0: begin
                 if (hist) begin
                     we <= 1'b1; wd <= sample; if (we) wa <= wa + 11'd1;
-                    if (ev) begin st <= 2'd1; post <= 11'd64 + {post_x8, 3'b000}; end
+                    if (ev) begin st <= 2'd1; post <= 15'd64 + (post_x8[7] ? {post_x8[6:0], 8'h00} : {4'b0, post_x8, 3'b000}); end
                 end else if ((busy_d && !tx_busy && tx_len == trig_len) || trig_len == 7'd127) begin st <= 2'd1; wa <= 11'd0; dec <= 3'd0; end
             end
             2'd1: if (hist) begin
                     we <= 1'b1; wd <= sample; if (we) wa <= wa + 11'd1;
-                    post <= post - 11'd1;
-                    if (post == 11'd1) begin st <= 2'd2; done <= 1'b1; wa_o <= wa + 11'd1; we <= 1'b0; end
+                    post <= post - 15'd1;
+                    if (post == 15'd1) begin st <= 2'd2; done <= 1'b1; wa_o <= wa + 11'd1; we <= 1'b0; end
                 end else begin
                     dec <= dec + 3'd1;
                     if (dec == 3'd0) begin

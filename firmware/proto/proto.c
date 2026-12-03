@@ -158,12 +158,18 @@ static void a_window(a_dec_t *d, bool carrier, bool tick)
     if (d->r_active && !d->r_in_pause && win - d->r_last_end > 24) a_finish_reader(d);
     /* tag channel (only while the reader is quiet) */
     if (tick && !d->r_active && !d->r_in_pause) {
-        if (!d->t_active) { d->t_active = true; d->t_start = win; d->t_n = 0; d->t_last_tick = win; memset(d->t_ticks, 0, sizeof d->t_ticks); }
+        if (!d->t_active) { d->t_active = true; d->t_start = win; d->t_n = 0; d->t_last_tick = win; d->t_nticks = 0; memset(d->t_ticks, 0, sizeof d->t_ticks); }
+    }
+    /* a few ticks followed by more than 1.5 bit cells without subcarrier are not the start of a Manchester frame (it has modulation in every bit cell):
+       measured, the field locked sampling switching to the next phase step makes a level step with a few spikes 16 samples apart, which the tag detector
+       takes for subcarrier, 2..3 bit cells before a card answer. Restart the frame at the next tick. */
+    if (tick && d->t_active && win - d->t_last_tick > 12 && d->t_nticks < 8 && !d->r_active && !d->r_in_pause) {
+        d->t_start = win; d->t_n = 0; d->t_last_tick = win; d->t_nticks = 0; memset(d->t_ticks, 0, sizeof d->t_ticks);
     }
     if (d->t_active) {
         uint32_t idx = win - d->t_start;
         if (idx < A_MAXWIN) { d->t_ticks[idx] = tick ? 1 : 0; d->t_n = (uint16_t)(idx + 1); }
-        if (tick) d->t_last_tick = win;
+        if (tick) { d->t_last_tick = win; if (d->t_nticks < 255) d->t_nticks++; }
         if (win - d->t_last_tick > 24) { d->t_n = (uint16_t)(d->t_last_tick - d->t_start + 1); a_finish_tag(d); }
     }
 }
