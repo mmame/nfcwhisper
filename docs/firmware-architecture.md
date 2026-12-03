@@ -29,7 +29,14 @@ Registers: `firmware/app/fpga_if.h` (ctrl, margin, FIFO level, id 0xA5, pause th
 * **A reader:** pause detection on the per-window carrier bit; the first pause is the start (Z), the pauses of the later bit periods (8 windows each) are classified as Z (start of the period) or X (middle);
   Y = no pause. Bits: X = 1, Y/Z = 0; the end of communication (logic 0 + Y) is resolved by trying both readings and keeping the one with valid length (7 bits = short frame, else 9 bits per byte) and
   odd parity. The ambiguity (Z after Y as data or as end marker) cannot be resolved by the signal alone, the byte/parity structure decides.
-* **A tag:** Manchester at 8 windows per bit; the grid starts at the first window with subcarrier; half bit = at least 2 of 4 windows; SOF = first half only; both halves empty = end.
+* **A tag:** Manchester at 8 windows per bit; SOF = first half only. Changed 2026-12-03 after measurements with a weak card on an ACR122:
+  * the half with more ticks wins;
+  * a cell with no ticks or a tie is an erasure, and the frame ends after the last decided cell;
+  * one erasure per byte is restored from the odd parity (the CRC catches a wrong repair);
+  * the grid is placed at the offset of -3..+3 windows from the first tick that gives the clearest decisions, because the first tick of a weak answer comes late;
+  * a tag frame is dropped when a reader pause starts within its first 4 bit cells, since the tag detector reacts to the reader's modulation up to about 30 us before the pause is confirmed.
+
+  Result at x2: 31 to 42 CRC-ok card frames per activation, up from 22 to 29.
 * **B reader:** the frame starts with a falling edge, the SOF low must last about 10 to 12 etu, the first falling edge after it starts the first character; characters (start 0, 8 data bits LSB first,
   stop 1) are sampled in the middle of every etu from the edge list; the frame ends at the rising edge after an EOF low of at least 9 etu.
 * **B tag:** SOF = at least 9 zeros and 2 ones in the ETU stream, then characters; a stop bit of 0 ends the frame. CRC_B is checked for both.

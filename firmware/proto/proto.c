@@ -87,6 +87,8 @@ static void a_finish_reader(a_dec_t *d)
     d->r_np = 0;
 }
 
+static int tick_at(const a_dec_t *d, int i) { return (i >= 0 && i < (int)d->t_n && i < A_MAXWIN) ? d->t_ticks[i] : 0; }
+
 static void a_finish_tag(a_dec_t *d)
 {
     d->t_active = false;
@@ -94,17 +96,38 @@ static void a_finish_tag(a_dec_t *d)
     static uint8_t bits[2200];
     unsigned nb = 0;
     unsigned netu = nwin / 8 + 1;
-    for (unsigned k = 0; k < netu && 8 * k + 7 < A_MAXWIN; k++) {
-        unsigned c1 = 0, c2 = 0;
-        for (unsigned i = 0; i < 4; i++) { c1 += d->t_ticks[8 * k + i]; c2 += d->t_ticks[8 * k + 4 + i]; }
-        /* the half with more ticks wins (one stray or one missing tick does not end the frame); no ticks in both halves = end, a tie = error */
-        bool a = c1 > c2, b = c2 > c1;
-        if (k == 0) { if (!(a && !b)) return; continue; }                  /* SOF = modulation in the first half only, otherwise: noise, drop */
-        if (a && !b) bits[nb++] = 1;
-        else if (b && !a) bits[nb++] = 0;
-        else break;                                                        /* no modulation (end of communication), or a tie (error) */
-        if (nb >= sizeof bits) break;
+    /* every bit cell: the half with more ticks wins (one stray or one missing tick does not matter). A cell with no ticks or a tie is an erasure (2) as
+       long as decided cells follow (the subcarrier of a weak card drops out for a cell now and then); the frame ends after the last decided cell. */
+    /* cell alignment: the frame starts at the first tick, which comes a window or two late when the first windows of the answer stay below the threshold.
+       Try offsets of -3..+3 windows and keep the one with the clearest decisions (largest sum of |first half - second half|). */
+    int off = 0; unsigned best = 0;
+    for (int o = -3; o <= 3; o++) {
+        unsigned score = 0;
+        for (unsigned k = 0; k < netu; k++) {
+            int c1 = 0, c2 = 0;
+            for (int i = 0; i < 4; i++) { c1 += tick_at(d, 8 * (int)k + o + i); c2 += tick_at(d, 8 * (int)k + o + 4 + i); }
+            score += (unsigned)(c1 > c2 ? c1 - c2 : c2 - c1);
+        }
+        if (score > best || (score == best && o == 0)) { best = score; off = o; }
     }
+    unsigned last = 0;
+    for (unsigned k = 0; k < netu && 8 * k + 7 < A_MAXWIN; k++) {
+        int c1 = 0, c2 = 0;
+        for (int i = 0; i < 4; i++) { c1 += tick_at(d, 8 * (int)k + off + i); c2 += tick_at(d, 8 * (int)k + off + 4 + i); }
+        if (k == 0) { if (!(c1 > c2)) return; continue; }                /* SOF = modulation in the first half, otherwise: noise, drop */
+        bits[nb] = c1 > c2 ? 1 : (c2 > c1 ? 0 : 2);
+        if (bits[nb] != 2) last = nb + 1;
+        if (++nb >= sizeof bits) break;
+    }
+    nb = last;
+    /* one erasure in a byte (8 data bits + parity) is restored from the odd parity; with more the byte keeps 0s and fails the parity check.
+       A wrong repair is caught by the CRC like any other bit error. */
+    for (unsigned i = 0; i + 9 <= nb; i += 9) {
+        unsigned ne = 0, at = 0, ones = 0;
+        for (unsigned b = 0; b < 9; b++) { if (bits[i + b] == 2) { ne++; at = i + b; } else ones += bits[i + b]; }
+        if (ne == 1) bits[at] = (ones & 1) ? 0 : 1;
+    }
+    for (unsigned i = 0; i < nb; i++) if (bits[i] == 2) bits[i] = 0;
     if (nb == 0) return;
     uint8_t data[PF_MAXBYTES], fl = 0; unsigned len = 0, nbits = 0;
     bool ok = a_try(bits, nb, data, &len, &nbits, &fl);
@@ -120,7 +143,12 @@ static void a_window(a_dec_t *d, bool carrier, bool tick)
     uint32_t win = d->win++;
     /* reader channel */
     if (!carrier) {
-        if (!d->r_in_pause) { d->r_in_pause = true; d->r_pause_start = win; }
+        if (!d->r_in_pause) {
+            d->r_in_pause = true; d->r_pause_start = win;
+            /* a reader pause within the first 4 bit cells of a tag frame: the tag detector reacted to the reader's modulation (measured: up to
+               about 30 us before the first confirmed pause), not to a card answer */
+            if (d->t_active && win - d->t_start < 32) d->t_active = false;
+        }
     } else if (d->r_in_pause) {
         d->r_in_pause = false;
         if (!d->r_active) { d->r_active = true; d->r_np = 0; }
