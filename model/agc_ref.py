@@ -1,13 +1,13 @@
 """Reference model of the automatic gain control (to be ported to the RP2040 firmware).
 Inputs: RSSI (RP2040 ADC, 12 bit, divider 47k/47k from the detector output, so RSSI = Vdc/2), an 'activity' flag from the FPGA (reader/tag modulation seen in the last
 ~2.4 ms) and, optionally, the clipping counter of the FPGA. Output: the gain index 0..3 -> (GAIN_B, GAIN_A) of the 74HC4052:
-    index 0 = x2 (00, power-up default), 1 = x1 (01), 2 = x4.3 (10), 3 = x11 (11)
+    index 0 = x2 (00, power-up default), 1 = x1.47 (01; 4.7 k || 47 pF instead of R25 0 ohm, was x1), 2 = x4.3 (10), 3 = x11 (11)
 Rule: use the highest gain for which A_est * gain <= T (T = 12 V by default: a 10 % ASK step or a 10 % load modulation then stays within about +-1.5 V at the amplifier output);
 hysteresis 10 % / 20 %; never switch while the FPGA reports activity. All numbers (diode drop, T) are assumptions to be calibrated on the board."""
 import numpy as np
 
-GAIN_VAL = {0: 2.0, 1: 1.0, 2: 4.3, 3: 11.0}
-ORDER = [3, 2, 0, 1]                 # from the highest gain (x11) to the lowest (x1)
+GAIN_VAL = {0: 2.0, 1: 1.47, 2: 4.3, 3: 11.0}
+ORDER = [3, 2, 0, 1]                 # from the highest gain (x11) to the lowest (x1.47)
 VF, EPS = 0.2, 0.1                   # detector model: Vdc = softplus(A - Vf)
 
 

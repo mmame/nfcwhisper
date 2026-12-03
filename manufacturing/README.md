@@ -16,5 +16,5 @@ New since the export of 2026-11-15: `R58` / `R59` (1 k, `GAIN_A_F` / `GAIN_B_F` 
 New since the first export: the switched tuning capacitor (`C76`, `Q3`, `Q4`, `R55`, `R56`, `R57`), `C74`/`C75` (these two were missing in the placement file of the first export), `C43` is 6.8 pF; the load modulator parts were moved in the layout.
 Extended parts (JLCPCB charges a fee per extended part number, to be checked at the order), 16 positions: C43/C76 6.8pF (C1576); C48 3.3pF (C1565); D1 SRV05-4 (C7420376); D3/D4/D5/D6/D7/D8 BAT54WS (C5251553); F1 JK-nSMD050-30 (C720075); U2 AMS1117-1.2 (C347218); U3 RP2040 (C2040); U4 W25Q16JVSSIQ (C131025); U5 AG10KL144 (C133763); U6 MS9280 (C1509021); U7 COS2353SR (C2685365); U8 LMV7219M5X/NOPB (C283912); U9 74HC4052M/TR (C507179); U10 AMS1117-2.5 (C347221); USB1 TYPE-C 16PIN 2MD(073) (C2765186); Y1 13.56MHz (C295517).
 
-Open points before an order: the dielectric values of the stack-up were not reviewed, the pours must be rebuilt before exporting
-(the DRC does not do it), analog values are first guesses (see `docs/design-notes.md`), U10 (AMS1117-2.5, C347221) supplies VCCA of the FPGA PLLs (2.375..2.625 V per the AGM datasheet, Table 3-2).
+Checked before this export (2026-12-03): stack-up, JLCPCB part classes, netlist (PCB updated from the schematic). Notes for a new export: the pours must be rebuilt before exporting
+(the DRC does not do it); U10 (AMS1117-2.5, C347221) supplies VCCA of the FPGA PLLs (2.375..2.625 V per the AGM datasheet, Table 3-2).

@@ -139,7 +139,7 @@ class Device:
 
     def start(self, mode: str = "a", gain="auto", os2: bool = False, os3: bool = False, detune: bool = False):
         """Starts sniffing. mode: 'a', 'b', 'dual' or 'auto' (dual with automatic choice of the tag side); gain: 'auto' or index 0..3
-        (0 = x2, 1 = x1, 2 = x4.3, 3 = x11); os3 (experimental, 40.68 MS/s) implies os2."""
+        (0 = x2, 1 = x1.47, 2 = x4.3, 3 = x11); os3 (experimental, 40.68 MS/s) implies os2."""
         self.request(P.CMD_START, bytes([P.MODES[mode], self._flags(os2, os3, detune), self._gain(gain)]))
 
     def set(self, gain="auto", os2: bool = False, os3: bool = False, detune: bool = False):

@@ -3,7 +3,7 @@
 ## Who controls what
 
 * **Gain:** `GAIN_A` (RP2040 GPIO0) and `GAIN_B` (GPIO1) select the feedback resistor of the amplifier through the 74HC4052: index = GAIN_A | GAIN_B << 1:
-  0 = x2 (power-up default, 100 k pull-downs), 1 = x1, 2 = x4.3, 3 = x11. The **RP2040 runs the AGC**; the FPGA does not drive these pins.
+  0 = x2 (power-up default, 100 k pull-downs), 1 = x1.47 (was x1, see below), 2 = x4.3, 3 = x11. The **RP2040 runs the AGC**; the FPGA does not drive these pins.
 * **Why the RP2040:** the AGC needs the DC level of the detector (the carrier amplitude A). The signal path to the ADC is AC coupled, so the FPGA does not see A. The RP2040 measures it
   on GPIO29 (ADC3, RSSI = detector DC / 2 through 47 k / 47 k and 1 uF).
 * **FPGA helpers (gateware version 2):** register 9 = {seq, activity}: `activity` is high while reader/tag modulation was seen in the current or the previous interval of 8192 clocks (0.6 to 1.2 ms);
@@ -18,11 +18,15 @@
 3. After a gain change: wait for the AC coupling to settle (about 100 us), then write the re-arm bit so the detectors calibrate their idle noise at the new gain, and adapt the type A pause
    thresholds (registers 5 and 6): `drop_on_reg = (30 * gain + 20) / 4`, `drop_off_reg = (15 * gain + 10) / 4` (values used in the model, to be confirmed).
 
-**Board limit (2026-12-03):** the gain stage oscillates at x1 (see `docs/design-notes.md`, board rework), so `agc.c` stops at x2 (`AGC_POS_LAST`) and never
-steps down to x1. The table in `agc_table.h` still lists x1, because `model/agc_tables.py` checks the full algorithm against the reference. x2 needs the 22 pF
-capacitor across R20 to be stable; x4.3 and x11 are stable as built.
+**Lowest gain step (2026-12-03):** with R25 = 0 ohm the stage was x1 and oscillated (about 0.7 Vpp near 21 MHz, see `docs/design-notes.md`, board rework). R25 is now
+4.7 k with 47 pF in parallel (compensated like x2: 4.7 k x 47 pF = 10 k x 22 pF), which gives **x1.47, stable** (raw capture of the idle carrier: 1 to 11 counts standard
+deviation, no tone, the same as x2 and x4.3). But next to the ACR122 the card answers are then mostly lost: with a physical card, x2 decoded 12 of 12 R-APDUs in every
+run, x1.47 0 of 12 in three of four runs (the reader side was perfect at both gains, the ADC did not clip). Close to a reader the RSSI is saturated, so the AGC would
+always choose x1.47; `agc.c` therefore still stops at x2 (`AGC_POS_LAST`). x1.47 stays available as a manual gain (`--gain 1`) for very strong fields where the ADC clips at x2.
+The table in `agc_table.h` lists all four steps, because `model/agc_tables.py` checks the full algorithm against the reference. x2 needs the 22 pF capacitor across R20
+to be stable; x4.3 and x11 are stable as built.
 
-Steady state in the model (detector diode drop assumed 0.2 V): A 0.06 to 0.8 V: x11; 1.2 to 2 V: x4.3; 3 V and above: x2; above about 12 V: x1. Over a sweep 0.05 -> 4 -> 0.05 V the gain
+Steady state in the model (detector diode drop assumed 0.2 V): A 0.06 to 0.8 V: x11; 1.2 to 2 V: x4.3; 3 V and above: x2; above about 8 V: x1.47 (not used by the firmware, see above). Over a sweep 0.05 -> 4 -> 0.05 V the gain
 changed 5 times, never during activity, without hunting. The integer algorithm gives exactly the same decisions as the floating point reference over 4000 sweep points.
 
 Check against the signal chain model (`model/agc_plant.py`; per carrier amplitude A and gain: tag 1 % / tag 0.3 % / reader B 10 % / reader A, 1 = decoded):

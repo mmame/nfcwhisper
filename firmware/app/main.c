@@ -476,17 +476,9 @@ int main(void)
     emu_init(&emu, &eo, 8, 10);                       /* FWI 8 (77 ms), WTX multiplier 10 */
     int fill = 0;
     watchdog_enable(8000, true);                      /* a hang in the main loop reboots the board after 8 s (the maximum) instead of needing a replug */
-    bool auto_done = false;
-    for (;;) {
+    for (;;) {                                        /* after power-up the board is idle and fully passive (no load modulation, detune switch off) until the host starts sniffing or emulation */
         watchdog_update();
         usb_task();
-        if (!auto_done) {                             /* bench mode without a host: no host has opened the port 2.5 s after boot, so emulate UID 11223344 by itself (the LED shows the reader field) */
-            if (stdio_usb_connected()) auto_done = true;
-            else if (fpga_ok && state == ST_IDLE && to_ms_since_boot(get_absolute_time()) > 2500) {
-                static const uint8_t auto_uid[4] = { 0x11, 0x22, 0x33, 0x44 };
-                auto_done = true; emu_start(auto_uid, 4, 0, 0x20);
-            }
-        }
         if (state == ST_EMU) { emu_field_task(); emu_drain(); emu_poll(&emu); continue; }
         if (state != ST_SNIFF) { pend_n = 0; continue; }
         agc_task();

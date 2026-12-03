@@ -19,7 +19,7 @@ Type B **sniffing** is implemented (checked in the Verilog simulation only) but 
 |---|---|
 | Schematic | done, 6 pages: power/USB, RP2040, FPGA (AGM AG10KL144, passive serial configuration by the RP2040), ADC and analog stage (MS9280, COS2353SR, 74HC4052 gain select, RSSI tap, analog supply `+3V3A` with a pi filter), RF front end (PCB coil as component `ANT_PCB_COIL_4T`, tuning C43 6.8 pF (C44 not fitted) + switched capacitor C76, envelope detector, field clock comparator), load modulator for card emulation (type A, C62 + R49 + Q1/Q2), low-pass C9 / C10 / R11 |
 | PCB outline | 171.2 x 54 mm (ID-1 height, ~2x length), corner radius 3.18 mm |
-| Stack-up | 4 copper layers (dielectric values **not** reviewed): L1 signals + GND pour, L2 `+3V3` plane with an L-shaped `+3V3A` island, L3 GND, L4 signals + GND pour |
+| Stack-up | 4 copper layers (reviewed 2026-12-03): L1 signals + GND pour, L2 `+3V3` plane with an L-shaped `+3V3A` island, L3 GND, L4 signals + GND pour |
 | PCB coil | 4-turn rectangular spiral, ID-1 card size, one footprint (`ANT_PCB_COIL_4T`, 0.7 mm tented pads); no copper pours under it |
 | Placement, routing | done by hand, routed (Freerouting helper scripts in `hardware/eda-scripts/layout/` were used for part of it) |
 | DRC | clean in EasyEDA (a constraint region with its own rule covers the intended markers where the coil copper meets its pads); the DRC does not rebuild pours, rebuild them (Shift+B) before exporting |
@@ -70,13 +70,13 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
 | AGM AG10KL144 (10K LUT, 23 multipliers, 2 PLLs, LQFP-144) | C133763 | see LCSC | SRAM FPGA: 1.2 V core, 2.5 V PLL, 3.3 V I/O; bitstream loaded by the RP2040 at power-up (passive serial), no JTAG header, Supra tool chain (see docs/mcu-fpga-options.md) |
 | RP2040 | C2040 | Extended | |
 | W25Q16JVSSIQ | C131025 | Extended | QSPI flash |
-| MS9280 ADC | C1509021 | see note | 10 bit, max. **35 MSPS** (datasheet V1.3), parallel |
-| COS2353SR dual op-amp | C2685365 | see note | VMID buffer + gain stage |
+| MS9280 ADC | C1509021 | Extended | 10 bit, max. **35 MSPS** (datasheet V1.3), parallel |
+| COS2353SR dual op-amp | C2685365 | Extended | VMID buffer + gain stage |
 | AMS1117-3.3 / -1.2 / -2.5 | C6186 / C347218 / C347221 | Basic / Extended / see LCSC | 3.3 V, FPGA core, PLL supply (the 2.5 V one runs from VBUS) |
 | 13.56 MHz oscillator | C295517 | Extended | |
 | BAT54WS | C5251553 | Extended | detector and clamp diodes |
 
-"see note": the class was not looked up for these two. Resistors and decoupling capacitors are 0402, decoupling uses 1 uF
+Resistors and decoupling capacitors are 0402, decoupling uses 1 uF
 0402 (C52923) instead of 100 nF. Bulk parts: 22 uF 1206 (C1..C3), 10 uF 0805 (C33, C39).
 
 ## Things to know before using this
@@ -84,8 +84,8 @@ built, not a polished tool. Unit conventions: the EasyEDA PCB API uses mil, scri
 * **Analog values only partly validated.** The analog values (22 pF coupling, 100 pF || 10 k detector load, gain 2 around VMID) were
   taken from the classic Proxmark3 Eagle schematic as a starting point. Type A sniffing and emulation work with them; type B (10 % ASK, BPSK subcarrier)
   was not yet tested on the bench. Check the values before ordering a new batch.
-* **Gain.** The gain stage oscillates at x1, so the automatic gain control stops at x2 (`docs/agc.md`). Very close to a strong reader the ADC can clip at x2;
-  move the board a little further from the reader antenna if frames are lost.
+* **Gain.** The automatic gain control uses x11, x4.3 and x2 (`docs/agc.md`). The lowest step is x1.47 (R25 4.7 k || 47 pF), stable, but next to a reader the card
+  side is too weak there, so it is a manual choice (`--gain 1`) for very strong fields where the ADC clips at x2.
 * **Coil.** The estimate (~2.9 uH, 0.98 ohm DC) comes from a simple Neumann-integral model without parasitics or the feed
   crossing. With 47 pF the tank would be at 13.56 MHz without parasitics; with typical 10 to 15 pF of parasitics a smaller
   C43 (33 to 39 pF) may be needed. The schematic now uses C43 6.8 pF with C44 not fitted and a switched capacitor C76 (about 30 pF in total, about 17 MHz for sniffing, about 16 MHz with the capacitor switched in for the card emulation, see `docs/card-emulation.md`, antenna tuning budget); measure the coil before assembly. Tune with C43/C44 and R22 (DNP). The U.FL port was removed.

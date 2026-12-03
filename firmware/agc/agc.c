@@ -1,10 +1,11 @@
 #include "agc.h"
 #include "agc_table.h"
 
-/* Last table position the AGC may use. The table ends with x1 (position 3), but on the board the gain stage oscillates at x1 (R25 = 0 ohm feedback,
- * about 0.7 Vpp near 21 MHz at OPA_OUT even without a field, measured 2026-12-03), so the AGC stops at x2 (position 2). x2 is stable only with the
- * 22 pF compensation capacitor across R20 (see docs/design-notes.md, rework); x4.3 and x11 are stable as built. model/agc_tables.py keeps the full
- * table (it checks the integer algorithm against the floating point reference); this limit is applied on top of it. */
+/* Last table position the AGC may use: x2 (position 2). The lowest step (position 3, gain index 1) was x1 with R25 = 0 ohm and oscillated (about 0.7 Vpp
+ * near 21 MHz); with 4.7 k || 47 pF instead of R25 it is x1.47 and stable (2026-12-03), but next to a reader the card answers are then mostly lost
+ * (physical card on the ACR122: x2 12 of 12 R-APDUs, x1.47 0 of 12 in three of four runs). Close to a reader the RSSI is saturated, so the AGC would
+ * always pick x1.47; it stops at x2 instead. x1.47 stays available as a manual gain for very strong fields. model/agc_tables.py keeps the full table
+ * (it checks the integer algorithm against the floating point reference); this limit is applied on top of it. */
 #define AGC_POS_LAST (AGC_POS_COUNT - 2)
 
 void agc_init(agc_t *a) { a->pos = AGC_POS_DEFAULT; }

@@ -70,7 +70,7 @@ generates an RF field and has no reader mode. The PCB itself is the card-sized a
 ### Known risks and open points
 
 * **Antenna tuning:** the antenna was not tuned yet (C43 6.8 pF, switched capacitor C76 as designed). It works; range and margin may improve with tuning.
-* **Gain:** the gain stage oscillates at x1, so the automatic gain control stops at x2; very close to a strong reader the ADC can clip at x2.
+* **Gain:** the lowest gain step is x1.47 (stable after a rework of R25), but the card side is too weak there next to a reader, so the automatic gain control stops at x2; very close to a strong reader the ADC can clip at x2.
 * **BOOTSEL switch SW2:** was a hard short on the first prototype (schematic / layout error); fixed in the current design files (2026-12-03). The bootloader can also be reached over USB (`nfcwhisper bootsel` / `flash`) without a button.
 * **No debug header:** neither JTAG nor SWD is on the board. USB is the only link.
 * **USB product ID:** `0x119B` (vendor ID 0x2E8A, Raspberry Pi) is requested, not confirmed yet.
