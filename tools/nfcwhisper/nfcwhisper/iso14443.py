@@ -310,6 +310,8 @@ class Analyzer:
                 nad = body[i]; i += 1
             inf = body[i:]
             txt = "I-block bn=%d%s, %d bytes INF%s%s%s" % (bn, ", chaining" if chain else "", len(inf), (", CID %d" % (cid & 0x0F)) if cid is not None else "", (", NAD %02X" % nad) if nad is not None else "", crc)
+            if not f.crc_ok:                                       # bit errors: the bytes cannot be trusted, so they are not added to an APDU (a retransmission may follow)
+                return txt + "  (not used for the APDU)", "4"
             side = "r" if f.reader else "c"
             if dep.last[side] == bn:
                 txt += "  (retransmission, ignored for the APDU)"

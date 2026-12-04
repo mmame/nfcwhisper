@@ -228,6 +228,17 @@ class Cli(unittest.TestCase):
         self.assertNotIn("REQA", out.getvalue())
 
 
+class BadCrc(unittest.TestCase):
+    def test_block_with_crc_error_is_not_an_apdu(self):
+        """A card answer with a CRC error (a bit flip: 6A 82 seen as 4A 82) must not become an R-APDU; the clean retransmission does."""
+        cmd = hx("02 00A4040007A0000000041010")
+        fr = [fe(True, False, cmd), fe(False, False, hx("02 4A82"), crc=False), fe(False, False, hx("02 6A82"))]
+        notes, ex = run(fr)
+        self.assertEqual(len(ex), 1)
+        self.assertEqual(ex[0].response, hx("6A82"))
+        self.assertIn("not used for the APDU", notes[1].text)
+
+
 class LateStart(unittest.TestCase):
     def test_apdu_without_rats(self):
         """The sniff starts during a session: the first frames are ISO-DEP blocks, RATS / ATS were not seen."""
