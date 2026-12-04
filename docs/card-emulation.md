@@ -19,7 +19,7 @@ and the sections after it. The design sections below were written before the har
 
 ## Hardware (schematic page `RF_Load`)
 
-* **Switch branch:** `ANT_P` -> `C62` (22 pF, C1555) -> `R49` (330 ohm, C25104) -> `Q1` drain; `Q1`/`Q2` are 2N7002 (C8545, JLCPCB basic) back to back with a common source,
+* **Switch branch:** `ANT_P` -> `C62` (220 pF, C1530; 22 pF, C1555 in the first versions) -> `R49` (330 ohm, C25104) -> `Q1` drain; `Q1`/`Q2` are 2N7002 (C8545, JLCPCB basic) back to back with a common source,
   `Q2` drain to GND. The two FETs in series opposition remove the body diode path. **`C62` is essential** (found in a review, it was missing in the first version): the
   antenna swings symmetrically around GND and the gates are at GND, so a FET channel conducts on every negative half wave beyond its threshold (about 1 to 2.5 V) even with the
   gates low. Without `C62` the "off" switch would clamp the coil through `R49` as soon as the pickup exceeds about 2 V peak, which damps and distorts the passive sniffer path too.
@@ -61,7 +61,7 @@ measured):
 | `C43` 6.8 pF (`C44` not fitted; it was 15 pF + 3.3 pF = 18 pF in the first versions) | 6.8 |
 | `C45` 22 pF in series with `D3`/`D4` (BAT54, about 10 pF each) | about 7 |
 | `C48` 3.3 pF in series with `D7`/`D8` and the comparator input | about 3 |
-| modulator off state (`C62` in series with the two FET capacitances) | about 4 to 5 |
+| modulator off state (`C62` in series with the two FET capacitances; figure for the original 22 pF, not recomputed for 220 pF) | about 4 to 5 |
 | track, pads, coil self capacitance | about 5 to 8 |
 | detune branch switched out (`C76` 6.8 pF in series with the FET capacitances) | about 2.7 |
 | **Total, sniffing state (branch out)** | **about 28.5 to 32.5**, i.e. about 17.6 to 16.5 MHz with L = 2.9 uH (about 16 to 19 MHz for L = 2.5 to 3.3 uH) |
