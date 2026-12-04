@@ -1,7 +1,6 @@
 /* NFCwhisper RP2040 firmware (Pico SDK): drains the FPGA FIFO over SPI (DMA), decodes ISO 14443 A/B frames with firmware/proto, runs the automatic gain control (firmware/agc),
  * and talks to the host only through the binary USB protocol of docs/usb-protocol.md (one CDC port, no text console): commands from the host, responses and events (frames,
  * card emulation APDUs, gain changes, FIFO overflows) to the host. Compiled, not run on hardware. */
-#include <stdio.h>
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/stdio_usb.h"
@@ -39,6 +38,10 @@ static uint32_t n_frames = 0, n_overflow = 0;
 static uint16_t words[2][256];                              /* DMA burst buffers */
 static unsigned pend_n = 0; static int pend_buf = 0;      /* words of the last DMA burst, decoded while the next burst runs */
 static emu_t emu; static bool field_on = false;
+/* sniffing: when the sampling phase is checked again (fl_task) */
+static absolute_time_t sn_last_frame, sn_last_card, sn_t_req;
+static bool sn_field = false, sn_card_new = false;
+static uint8_t sn_req = 0;     /* 0 none, 1 field came on (plain sweep), 2 a card started answering (change k only if clearly better) */
 #define FIELD_ON_ADC  1000    /* RSSI (12 bit) above which a reader field counts as present (ACR122 on the board: about 2100, field off: about 12; measured 2026-12-02) */
 #define FIELD_OFF_ADC  500
 #define EMU_FL_K        3     /* start value / fallback of the field-locked sampling offset in emulation (gateware/rtl/fl_sampler.v); calibrated at every field-on (fl_sweep) */
@@ -100,6 +103,12 @@ static void on_frame(const pf_frame_t *f, void *user)
     size_t n = up_frame_payload(b, f->t, f->dir, f->type, f->flags, f->nbits, f->data, f->len);
     send_packet(UP_EVT_FRAME, b, n);
     n_frames++;
+    absolute_time_t now = get_absolute_time();
+    sn_last_frame = now;
+    if (f->dir == DIR_TAG) {                                   /* the card side starts answering after a pause of 1 s: the load of the card changes the carrier, check the phase again */
+        if (absolute_time_diff_us(sn_last_card, now) > 1000000) sn_card_new = true;
+        sn_last_card = now;
+    }
 }
 
 /* ---------------------------------------------------------------- gain and detector restart */
@@ -147,28 +156,43 @@ static void rearm(void)
    and 700 codes, the highest one decoded best; before the rework the 13.56 MHz ripple at the ADC spanned the full range and the choice decided success.
    The card emulation uses the same sweep each time the reader field comes on (emu_field_task), with `bits` 0x08 (no relative pause thresholds). */
 static uint8_t fl_k = EMU_FL_K;
-static uint8_t fl_sweep(uint8_t bits, uint8_t k_prev)
+static void fl_scan(uint8_t bits, unsigned sum[6], unsigned nclip[6])
 {
-    unsigned best = k_prev, best_sum = 0, best_any = k_prev, best_any_sum = 0;
     for (unsigned k = 0; k < 6; k++) {
         fpga_reg_write(REG_FL, bits | k); sleep_us(200);
         fpga_reg_write(REG_CAP_LEN, 127); fpga_reg_write(REG_CAP_CTRL, 0); fpga_reg_write(REG_CAP_CTRL, 1);
         absolute_time_t t_end = make_timeout_time_us(2000);
         while (!(fpga_reg_read(REG_CAP_CTRL) & 1u) && absolute_time_diff_us(get_absolute_time(), t_end) > 0) { }
-        unsigned sum = 0, nclip = 0;
+        sum[k] = 0; nclip[k] = 0;
         for (unsigned i = 0; i < 128; i++) {
             fpga_reg_write(REG_CAP_ADDR_LO, (uint8_t)i); fpga_reg_write(REG_CAP_ADDR_HI, 0);
             unsigned v = fpga_reg_read(REG_CAP_DATA_LO) | ((unsigned)(fpga_reg_read(REG_CAP_DATA_HI) & 3u) << 8);
-            sum += v; if (v >= 1020) nclip++;
+            sum[k] += v; if (v >= 1020) nclip[k]++;
         }
-        if (sum > best_any_sum) { best_any_sum = sum; best_any = k; }
-        if (nclip <= 2 && sum > best_sum) { best_sum = sum; best = k; }
+    }
+}
+
+/* the offset with the highest mean among those without clipped samples (see above); k_prev if there is no carrier */
+static uint8_t fl_pick(const unsigned sum[6], const unsigned nclip[6], uint8_t k_prev)
+{
+    unsigned best = k_prev, best_sum = 0, best_any = k_prev, best_any_sum = 0;
+    for (unsigned k = 0; k < 6; k++) {
+        if (sum[k] > best_any_sum) { best_any_sum = sum[k]; best_any = k; }
+        if (nclip[k] <= 2 && sum[k] > best_sum) { best_sum = sum[k]; best = k; }
     }
     unsigned k = k_prev;
     if (best_sum / 128 >= 200) k = best;                  /* a carrier is there, unclipped */
     else if (best_any_sum / 128 >= 200) k = best_any;
-    fpga_reg_write(REG_FL, bits | k);
     return (uint8_t)k;
+}
+
+static uint8_t fl_sweep(uint8_t bits, uint8_t k_prev)
+{
+    unsigned sum[6], nclip[6];
+    fl_scan(bits, sum, nclip);
+    uint8_t k = fl_pick(sum, nclip, k_prev);
+    fpga_reg_write(REG_FL, bits | k);
+    return k;
 }
 
 static void fl_calibrate(void)
@@ -179,6 +203,15 @@ static void fl_calibrate(void)
 
 static uint8_t emu_k = EMU_FL_K;              /* sampling phase of the card emulation, calibrated at every field-on */
 
+/* ask fl_task for a plain sweep, thresholds and re-arm after `ms` (in a quiet moment). The sweep and the idle calibration of the detectors right after a gain
+   change or at the start see a front end that is still settling (AC coupling): the phase was often chosen wrong (k = 4, 84 % of the answers instead of 97 %), and a
+   transient in the calibration of the tag detector can raise its threshold so that no card answer is detected until the next re-arm (bench 2026-12-04). */
+static void fl_defer(unsigned ms)
+{
+    if (!fl_on) return;
+    sn_req = 1; sn_t_req = delayed_by_ms(get_absolute_time(), ms);
+}
+
 /* after a gain change: let the AC coupling settle, adapt the thresholds, restart the detectors */
 static void apply_gain_change(void)
 {
@@ -186,6 +219,37 @@ static void apply_gain_change(void)
     fl_calibrate();
     write_thresholds();
     rearm();
+    if (state == ST_SNIFF) fl_defer(100);          /* and again when the front end has settled */
+}
+
+/* Sniffing: check the sampling phase again at the right moments, not only at the start and after a gain change.
+   - the reader field comes on (rssi above FIELD_ON_ADC): plain sweep, 30 ms after the edge when the field has settled;
+   - a card starts answering after at least 1 s without card frames: its load changes the carrier; the phase is changed only if the current one clips
+     or another one has a clearly (12.5 %) higher mean, so that it cannot flip back and forth.
+   A sweep takes about 30 ms and disturbs the sampling, so it only runs in a quiet moment: 40 ms after the last frame and without modulation activity (reader polls are
+   about 200 ms apart); a request that finds no quiet moment within 2 s is dropped. */
+static void fl_task(void)
+{
+    static absolute_time_t next;
+    if (!fl_on || state != ST_SNIFF || absolute_time_diff_us(get_absolute_time(), next) > 0) return;
+    absolute_time_t now = get_absolute_time();
+    next = delayed_by_ms(now, 20);
+    unsigned v = rssi_avg(16);
+    if (!sn_field && v > FIELD_ON_ADC) { sn_field = true; sn_req = 1; sn_t_req = delayed_by_ms(now, 30); }
+    else if (sn_field && v < FIELD_OFF_ADC) { sn_field = false; if (sn_req == 1) sn_req = 0; }
+    if (sn_card_new) { sn_card_new = false; if (!sn_req && sn_field) { sn_req = 2; sn_t_req = now; } }
+    if (!sn_req || absolute_time_diff_us(now, sn_t_req) > 0) return;
+    if (absolute_time_diff_us(sn_t_req, now) > 2000000) { sn_req = 0; return; }
+    if (absolute_time_diff_us(sn_last_frame, now) < 40000 || (fpga_reg_read(REG_MON) & 1u)) return;      /* not quiet yet: try again in 20 ms */
+    unsigned sum[6], nclip[6];
+    fl_scan(0x28, sum, nclip);
+    uint8_t k = fl_pick(sum, nclip, fl_k);
+    if (sn_req == 2 && k != fl_k && nclip[fl_k] <= 2 && sum[k] < sum[fl_k] + sum[fl_k] / 8) k = fl_k;
+    fl_k = k;
+    fpga_reg_write(REG_FL, 0x28 | k);
+    write_thresholds();
+    rearm();
+    sn_req = 0;
 }
 
 static void send_gain_event(void)
@@ -228,7 +292,13 @@ static void start_sniff(uint8_t mode, uint8_t flags, uint8_t gain)
     mode_b = (mode == UP_MODE_B); mode_dual = (mode >= UP_MODE_DUAL); mode_auto = (mode == UP_MODE_DUAL_AUTO);
     os2 = (flags & UP_FLAG_OS2) != 0; os3 = (flags & UP_FLAG_OS3) != 0; tune_sw = (flags & UP_FLAG_DETUNE) != 0;
     agc_on = (gain == UP_GAIN_AUTO);
-    if (agc_on) agc_init(&agc); else set_gain(gain);
+    if (agc_on) {                                   /* take the gain the carrier calls for right now (not the old gain, not the x2 default until the first quiet moment of the
+                                                       gain control): the sampling phase depends on the gain, and x2 decodes the card side worst (bench 2026-12-04) */
+        agc_init(&agc);
+        uint8_t g = 0;
+        for (unsigned i = 0; i < 4; i++) g = agc_update(&agc, (uint16_t)rssi_avg(16), false);
+        set_gain(g);
+    } else set_gain(gain);
     fpga_reg_write(REG_OS3, os3 ? 1 : 0);
     fl_on = !(os2 || os3);
     fpga_reg_write(REG_FL, fl_on ? (0x28 | fl_k) : 0);
@@ -239,6 +309,8 @@ static void start_sniff(uint8_t mode, uint8_t flags, uint8_t gain)
     write_thresholds();
     a_init(&adec, on_frame, NULL); b_init(&bdec, on_frame, NULL); dual_init(&dual, &adec, &bdec);
     pend_n = 0; n_frames = 0; n_overflow = 0;
+    sn_field = rssi_avg(16) > FIELD_ON_ADC; sn_req = 0; sn_card_new = false; sn_last_frame = sn_last_card = get_absolute_time();
+    fl_defer(150);
     state = ST_SNIFF;
     fpga_reg_write(REG_CTRL, ctrl_base() | CTRL_FLUSH | CTRL_REARM);               /* (re-)start the detectors: the time base restarts at 0 */
     restart_time();
@@ -493,6 +565,7 @@ int main(void)
         if (state == ST_EMU) { emu_field_task(); emu_drain(); emu_poll(&emu); continue; }
         if (state != ST_SNIFF) { pend_n = 0; continue; }
         agc_task();
+        fl_task();
         overflow_task();
         unsigned n = fpga_fifo_begin(words[fill], 256);          /* reads the FIFO level, then one DMA burst at the full SPI rate (type A peaks at 106..121 k words/s) */
         if (pend_n) {                                            /* decode the previous burst while this one runs */
