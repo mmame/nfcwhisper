@@ -24,11 +24,12 @@ and the sections after it. The design sections below were written before the har
   antenna swings symmetrically around GND and the gates are at GND, so a FET channel conducts on every negative half wave beyond its threshold (about 1 to 2.5 V) even with the
   gates low. Without `C62` the "off" switch would clamp the coil through `R49` as soon as the pickup exceeds about 2 V peak, which damps and distorts the passive sniffer path too.
   With `C62` the node behind it settles to a DC level (the FETs act as a clamp that charges `C62` once), so the off state only shows `C62` in series with the FET
-  capacitance (about 4 to 5 pF); the on state is `R49` plus about 16 pF (amplitude and phase modulation).
+  capacitance (about 4.4 pF with the current 220 pF, 3.7 pF with the original 22 pF); the on state is `R49` in series with `C62`: with 220 pF (53 ohm at 13.56 MHz) it is about 340 ohm in parallel with 5.6 pF,
+  almost purely resistive (amplitude modulation); with the original 22 pF (533 ohm) it was about 1.2 k in parallel with 16 pF (weaker, more phase modulation). Values computed at 13.56 MHz, the on-resistance of the FETs neglected.
 * `R50` 22 ohm gate series resistor from `LOAD_MOD`; `R51` 100 k keeps the gates low while the FPGA is not configured; `R52` 1 M biases the floating common source node.
 * `LOAD_MOD` is FPGA pin **126** (next to `FIELD_CLK` on pin 125, left package side, close to the coil). The pin is in `gateware/supra/top_sniffer.ve`.
 * The coil is tuned by `C43` (6.8 pF) on page 5 (`C44`, 3.3 pF, is not fitted and kept as a trim position) and the switched capacitor `C76` (page 6); the sniffer path and the emulator share the antenna. See *Antenna tuning budget* below.
-* Modulation depth: start with 330 ohm; a lower value gives a deeper modulation (more range, more detuning of the reader). Tune on the bench with a real reader, `R49` has an
+* Modulation depth: start with 330 ohm; a lower value gives a deeper modulation (more range, more detuning of the reader). With `C62` 220 pF `R49` sets the depth directly (the on-state load is about `R49` + 10 ohm); with 22 pF `C62` limited it. Tune on the bench with a real reader, `R49` has an
   0402 footprint and is a basic part, a parallel resistor can be added.
 * Voltage on `ANT_P`: next to a reader the resonant coil can reach well above 10 V peak. The FETs (50/60 V) tolerate it; the existing clamps (D3/D5/D6, D7/D8) protect the
   detector and comparator inputs only. A limiter directly at the antenna would need to be added if the bench shows trouble.
@@ -61,11 +62,13 @@ measured):
 | `C43` 6.8 pF (`C44` not fitted; it was 15 pF + 3.3 pF = 18 pF in the first versions) | 6.8 |
 | `C45` 22 pF in series with `D3`/`D4` (BAT54, about 10 pF each) | about 7 |
 | `C48` 3.3 pF in series with `D7`/`D8` and the comparator input | about 3 |
-| modulator off state (`C62` in series with the two FET capacitances; figure for the original 22 pF, not recomputed for 220 pF) | about 4 to 5 |
+| modulator off state (`C62` 220 pF in series with the two FET capacitances, about 4.5 pF together; with the original 22 pF it was 3.7 pF) | about 4.4 |
 | track, pads, coil self capacitance | about 5 to 8 |
 | detune branch switched out (`C76` 6.8 pF in series with the FET capacitances) | about 2.7 |
-| **Total, sniffing state (branch out)** | **about 28.5 to 32.5**, i.e. about 17.6 to 16.5 MHz with L = 2.9 uH (about 16 to 19 MHz for L = 2.5 to 3.3 uH) |
-| **Total, emulation state (branch in, +4.1 pF)** | **about 32.6 to 36.6**, i.e. about 16.5 to 15.5 MHz |
+| **Total, sniffing state (branch out)** | **about 28.9 to 31.9**, i.e. about 17.4 to 16.5 MHz with L = 2.9 uH (about 16 to 19 MHz for L = 2.5 to 3.3 uH) |
+| **Total, emulation state (branch in, +4.1 pF)** | **about 33.0 to 36.0**, i.e. about 16.3 to 15.6 MHz |
+
+Recomputed 2026-12-04 for `C62` 220 pF (it was 22 pF when the table was made: the modulator row went from 4 to 5 pF to about 4.4 pF, the totals moved by about +0.4 pF at the lower and -0.6 pF at the upper end, the frequencies by less than 0.2 MHz): still about 17 MHz for sniffing and about 16 MHz for the emulation, no change to `C43` / `C76` needed. Still an estimate, not measured.
 
 The first version had `C43` 47 pF + `C44` 10 pF (57 pF of fixed capacitance, total about 75 to 90 pF, resonance around 10 to 11 MHz): too low; the second `C43` 15 pF + `C44` 3.3 pF (37 to 41 pF, about 15 MHz). The present version aims at about 17 MHz for sniffing and about 16 MHz for the emulation,
 because a reader field with the modulator and the detector loads the coil further down (and a resonance near 13.56 MHz would load the reader most, see below). **Measure the coil (NanoVNA with a pickup loop, or an LC meter) before assembly and fix
