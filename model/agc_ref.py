@@ -2,7 +2,7 @@
 Inputs: RSSI (RP2040 ADC, 12 bit, divider 47k/47k from the detector output, so RSSI = Vdc/2), an 'activity' flag from the FPGA (reader/tag modulation seen in the last
 ~2.4 ms) and, optionally, the clipping counter of the FPGA. Output: the gain index 0..3 -> (GAIN_B, GAIN_A) of the 74HC4052:
     index 0 = x2 (00, power-up default), 1 = x1.47 (01; 4.7 k || 47 pF instead of R25 0 ohm, was x1), 2 = x4.3 (10), 3 = x11 (11)
-Rule: use the highest gain for which A_est * gain <= T (T = 12 V by default: a 10 % ASK step or a 10 % load modulation then stays within about +-1.5 V at the amplifier output);
+Rule: use the highest gain for which A_est * gain <= T (T = 20 V by default since 2026-12-04, was 12 V: the original value was a guess for the amplifier swing; on the board the card side decodes better at higher gain, see docs/agc.md);
 hysteresis 10 % / 20 %; never switch while the FPGA reports activity. All numbers (diode drop, T) are assumptions to be calibrated on the board."""
 import numpy as np
 
@@ -27,7 +27,7 @@ A_OF_CODE = np.interp(np.arange(4096), _C, _A)
 
 
 class Agc:
-    def __init__(self, T=12.0, a_floor=0.04, hyst_dn=1.10, hyst_up=0.80):
+    def __init__(self, T=20.0, a_floor=0.04, hyst_dn=1.10, hyst_up=0.80):
         self.T, self.a_floor, self.hd, self.hu = T, a_floor, hyst_dn, hyst_up
         self.idx = 0                                # power-up default x2
 

@@ -4,7 +4,7 @@ import sys
 import numpy as np
 import agc_ref as G
 
-T, HD, HU = 12.0, 1.10, 0.80
+T, HD, HU = 20.0, 1.10, 0.80          # T = 20 V (was 12): bench 2026-12-04, the card side decodes best at x4.3 / x11 next to a reader (docs/agc.md)
 POS_GAIN = [G.GAIN_VAL[i] for i in G.ORDER]            # x11, x4.3, x2, x1.47
 CODE_MAX = [G.rssi_code(T / g) for g in POS_GAIN]       # A*g <= T  <=>  code <= CODE_MAX[pos]
 DN = [G.rssi_code(T * HD / g) for g in POS_GAIN]        # step down when code > DN[pos]

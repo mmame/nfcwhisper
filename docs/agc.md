@@ -13,7 +13,7 @@
 ## Algorithm (`model/agc_ref.py`, integer version in `firmware/agc/agc.c`, tables from `model/agc_tables.py`)
 
 1. Every 20 ms: average RSSI (16 ADC samples). Skip the update while `activity` is set. Keep the gain when no field is present (RSSI code below 9).
-2. Use the highest gain for which **A * gain <= T**, T = 12 V (a 10 % ASK step or a 10 % load modulation then stays within about +-1.5 V at the amplifier output). Hysteresis: step down above
+2. Use the highest gain for which **A * gain <= T**, T = 20 V (was 12 V until 2026-12-04: on the board the card side decodes better at higher gain; with a card lying on a reader, presence answers decoded correctly 92..100 % with T = 20 V (auto gain picks x4.3) against 71..88 % at x2). Hysteresis: step down above
    110 % of T, step up below 80 % of T. Thresholds as RSSI codes (RP2040 ADC 12 bit): `agc_table.h`.
 3. After a gain change: wait for the AC coupling to settle (about 100 us), then write the re-arm bit so the detectors calibrate their idle noise at the new gain, and adapt the type A pause
    thresholds (registers 5 and 6): `drop_on_reg = (30 * gain + 20) / 4`, `drop_off_reg = (15 * gain + 10) / 4` (values used in the model, to be confirmed).
@@ -32,7 +32,7 @@ changed 5 times, never during activity, without hunting. The integer algorithm g
 Check against the signal chain model (`model/agc_plant.py`; per carrier amplitude A and gain: tag 1 % / tag 0.3 % / reader B 10 % / reader A, 1 = decoded):
 the gain chosen by the rule is, for every tested A, one of the best choices (e.g. A = 0.8 V: x11 decodes all four, x2 only reader A; A = 1.6 V: x4.3 all four, x2 misses tag 0.3 %;
 A = 3 V: x2 all four). A fixed gain of x2 would lose the weak tag and the type B reader for A below about 1.6 V. In this model a higher gain never hurt (the chain clips harmlessly); the
-limit T = 12 V comes from the amplifier output swing, not from the model. **Amplifier (COSINE COS2353SR, datasheet read 2026-11-14):** unity-gain bandwidth 50 MHz (G = +1), slew rate 38 V/us, settling 0.1 % in 50 ns (2 V step), rail-to-rail input and output,
+limit T (12 V originally, now 20 V) comes from the amplifier output swing, not from the model. **Amplifier (COSINE COS2353SR, datasheet read 2026-11-14):** unity-gain bandwidth 50 MHz (G = +1), slew rate 38 V/us, settling 0.1 % in 50 ns (2 V step), rail-to-rail input and output,
 2.5 mA per package, 8 nV/rtHz at 1 kHz, supply 2.5 to 5.5 V. With a first-order estimate (closed-loop bandwidth = GBW / noise gain):
 
 | gain | bandwidth | 847.5 kHz | 3rd harmonic (2.5 MHz) |
@@ -44,7 +44,7 @@ limit T = 12 V comes from the amplifier output swing, not from the model. **Ampl
 
 So the bandwidth does **not** limit the gain: the subcarrier passes at x11 with 0.15 dB loss. A +-1.5 V sine at 847.5 kHz needs 8 V/us, the slew rate is 38 V/us. The 13.56 MHz ripple of the
 detector (about 7 % of A with the 1 us time constant) is attenuated by only about a factor of 3 at x11 (4.5 MHz bandwidth): at A = 1 V that is about 0.25 V p-p at the output, harmless for
-the ADC but it adds to the headroom budget (it is one more reason for T = 12 V instead of a higher value). The output noise of the amplifier at x11 (about 0.2 mV rms in the bandwidth) is below
+the ADC but it adds to the headroom budget (it argues against a much higher T). The output noise of the amplifier at x11 (about 0.2 mV rms in the bandwidth) is below
 the 1 mV assumed in the model. **Still not verified:** the overload recovery after the 100 % pauses (the datasheet gives no value; saturation of a rail-to-rail amplifier usually recovers within
 about a microsecond, this has to be measured), the real detector DC (diode drop, loading) and the ADC reference of the RSSI input.
 
