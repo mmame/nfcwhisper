@@ -28,7 +28,7 @@ and the sections after it. The design sections below were written before the har
   almost purely resistive (amplitude modulation); with the original 22 pF (533 ohm) it was about 1.2 k in parallel with 16 pF (weaker, more phase modulation). Values computed at 13.56 MHz, the on-resistance of the FETs neglected.
 * `R50` 22 ohm gate series resistor from `LOAD_MOD`; `R51` 100 k keeps the gates low while the FPGA is not configured; `R52` 1 M biases the floating common source node.
 * `LOAD_MOD` is FPGA pin **126** (next to `FIELD_CLK` on pin 125, left package side, close to the coil). The pin is in `gateware/supra/top_sniffer.ve`.
-* The coil is tuned by `C43` (6.8 pF) on page 5 (`C44`, 3.3 pF, is not fitted and kept as a trim position) and the switched capacitor `C76` (page 6); the sniffer path and the emulator share the antenna. See *Antenna tuning budget* below.
+* The coil is tuned by the switched capacitor `C76` (page 6) and the parasitic capacitances; `C43` (6.8 pF, page 5) was **removed on the tested prototype on 2026-12-05 and is to be left out (DNP) in the next design revision** (`C44`, 3.3 pF, is not fitted and kept as a trim position; measurements below); the sniffer path and the emulator share the antenna. See *Antenna tuning budget* below.
 * Modulation depth: start with 330 ohm; a lower value gives a deeper modulation (more range, more detuning of the reader). With `C62` 220 pF `R49` sets the depth directly (the on-state load is about `R49` + 10 ohm); with 22 pF `C62` limited it. Tune on the bench with a real reader, `R49` has an
   0402 footprint and is a basic part, a parallel resistor can be added.
 * Voltage on `ANT_P`: next to a reader the resonant coil can reach well above 10 V peak. The FETs (50/60 V) tolerate it; the existing clamps (D3/D5/D6, D7/D8) protect the
@@ -59,18 +59,20 @@ measured):
 
 | Contribution | pF |
 |---|---|
-| `C43` 6.8 pF (`C44` not fitted; it was 15 pF + 3.3 pF = 18 pF in the first versions) | 6.8 |
+| `C43` not fitted (6.8 pF in the design until 2026-12-05; `C44` not fitted; 15 pF + 3.3 pF = 18 pF in the first versions) | 0 |
 | `C45` 22 pF in series with `D3`/`D4` (BAT54, about 10 pF each) | about 7 |
 | `C48` 3.3 pF in series with `D7`/`D8` and the comparator input | about 3 |
 | modulator off state (`C62` 220 pF in series with the two FET capacitances, about 4.5 pF together; with the original 22 pF it was 3.7 pF) | about 4.4 |
 | track, pads, coil self capacitance | about 5 to 8 |
 | detune branch switched out (`C76` 6.8 pF in series with the FET capacitances) | about 2.7 |
-| **Total, sniffing state (branch out)** | **about 28.9 to 31.9**, i.e. about 17.4 to 16.5 MHz with L = 2.9 uH (about 16 to 19 MHz for L = 2.5 to 3.3 uH) |
-| **Total, emulation state (branch in, +4.1 pF)** | **about 33.0 to 36.0**, i.e. about 16.3 to 15.6 MHz |
+| **Total, sniffing state (branch out)** | **about 22.1 to 25.1**, i.e. about 19.9 to 18.7 MHz with L = 2.9 uH (about 17.5 to 21.4 MHz for L = 2.5 to 3.3 uH) |
+| **Total, emulation state (branch in, +4.1 pF)** | **about 26.2 to 29.2**, i.e. about 18.3 to 17.3 MHz |
 
-Recomputed 2026-12-04 for `C62` 220 pF (it was 22 pF when the table was made: the modulator row went from 4 to 5 pF to about 4.4 pF, the totals moved by about +0.4 pF at the lower and -0.6 pF at the upper end, the frequencies by less than 0.2 MHz): still about 17 MHz for sniffing and about 16 MHz for the emulation, no change to `C43` / `C76` needed. Still an estimate, not measured.
+Recomputed 2026-12-04 for `C62` 220 pF (it was 22 pF when the table was made: the modulator row went from 4 to 5 pF to about 4.4 pF, the totals moved by about +0.4 pF at the lower and -0.6 pF at the upper end, the frequencies by less than 0.2 MHz): still about 17 MHz for sniffing and about 16 MHz for the emulation with `C43` fitted. Still an estimate, not measured.
 
-The first version had `C43` 47 pF + `C44` 10 pF (57 pF of fixed capacitance, total about 75 to 90 pF, resonance around 10 to 11 MHz): too low; the second `C43` 15 pF + `C44` 3.3 pF (37 to 41 pF, about 15 MHz). The present version aims at about 17 MHz for sniffing and about 16 MHz for the emulation,
+**C43 removed (bench 2026-12-05).** Sniffing with a physical card on the reader (ACR122, card side: share of the reader's presence checks that were answered with a CRC-ok card frame, 10 starts each, automatic gain x4.3, detune switch off / on): with `C43` 145 of 161 (90 %) / 126 of 162 (78 %), without `C43` 156 of 162 (96 %) / 135 of 159 (85 %). More capacitance (detune switch in, +4.1 pF) was worse in both cases, less capacitance (`C43` out, -6.8 pF) better, so the resonance should stay well above 13.56 MHz; the improvement without `C43` is small (the ceiling of this measure is about 15 of 16 per start) and the rare weak start seen with `C43` did not occur in 10 starts. Card emulation without `C43` (the detune capacitor is in during emulation): 29 of 30 and 99 of 100 APDUs end to end, 0 wrong, median round trip 93 / 109 ms, the failed one in each run being the first PC/SC connect, as before (with `C43`: 29 of 30, median 125 ms). Resulting estimate without `C43`: about 19.9 to 18.7 MHz for sniffing and about 18.3 to 17.3 MHz for the emulation (L = 2.9 uH). Not measured: the coil and the real resonance.
+
+The first version had `C43` 47 pF + `C44` 10 pF (57 pF of fixed capacitance, total about 75 to 90 pF, resonance around 10 to 11 MHz): too low; the second `C43` 15 pF + `C44` 3.3 pF (37 to 41 pF, about 15 MHz). The design with `C43` 6.8 pF aimed at about 17 MHz for sniffing and about 16 MHz for the emulation (without `C43` about 19 and 18 MHz, see above),
 because a reader field with the modulator and the detector loads the coil further down (and a resonance near 13.56 MHz would load the reader most, see below). **Measure the coil (NanoVNA with a pickup loop, or an LC meter) before assembly and fix
 `C43`/`C44` for the measured value.** The envelope detector also damps the tank (Q drops about 2x), which helps the broadband sniffer. The switch capacitance is voltage dependent;
 if that shows on the bench, replace the switch or increase the series capacitor ratio (see `C62`).
@@ -96,7 +98,7 @@ All values are assumptions; the numbers are relative and say what to expect, not
 * **The uncertain part is the resonance itself.** The budget above gives about 15 MHz unloaded with L = 2.9 uH +-15 %, i.e. 13.8 to 15.9 MHz, and the modulator and the detector pull it further down. If the loaded resonance lands close to 13.56 MHz the board behaves like the worst case line: a reader a few centimetres away would lose most of its field. Measure the coil (and the loaded tank) before judging.
 * **A card behind the board** (reader, board, card in a row, k(reader, board) = k(board, card) = 0.4, direct k = 0.15): the card gets 32 to 44 % of the voltage it would get without the board, with k = 0.2 / 0.2 / 0.05 it gets 72 to 106 %, and at a loose coupling (0.1 / 0.1 / 0.02) the board even helps (167 to 215 %, it acts as a repeater). A card in contact with the board at close range may therefore not start; a few millimetres of distance are enough to change that.
 * **What to do (no board change needed):**
-  1. For sniffing the tank resonance is **well above 13.56 MHz, about 17 MHz** (branch out, about 30 pF in total): `C43` 6.8 pF, `C44` not fitted. The coil then acts like a pick-up coil with a gain of about 2.7 at 13.56 MHz, which is plenty close to a reader (volts); the sensitivity at long range is lower.
+  1. For sniffing the tank resonance is **well above 13.56 MHz, about 17 MHz with `C43` 6.8 pF (about 19 MHz without `C43`, which tested slightly better on 2026-12-05)** (branch out, about 30 pF in total with `C43`, about 23 pF without): `C44` not fitted. The coil then acts like a pick-up coil with a gain of about 2.7 at 13.56 MHz, which is plenty close to a reader (volts); the sensitivity at long range is lower.
   2. For card emulation the branch is switched in by the FPGA (about +4 pF, about 16 MHz, still card like, see the table above).
   3. Measure on the bench: tank resonance with a NanoVNA and a pick-up loop, then the reader's antenna current or field (or the read distance of a real card) with and without the board at 1, 2 and 4 cm.
 

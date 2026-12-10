@@ -147,7 +147,7 @@ The USB-C connector is fixed at the right edge centre (rotation 90; the orientat
 
 (The list from the design phase is done: routed, USB-C orientation and footprints confirmed by the prototype, C43 / C44 decided, input capacitors placed, BOOTSEL switch SW2 fixed (schematic / layout error, 2026-12-03), stack-up, JLCPCB part classes and netlist checked (2026-12-03), gateware and firmware run on the board.)
 
-1. Antenna tuning: not needed for now (works as built with plenty of signal); optional later (measure the coil, adjust C43 / C76).
+1. Antenna tuning: not needed for now (works as built with plenty of signal); optional later (measure the coil, adjust C43 / C76). Bench 2026-12-05: removing C43 (6.8 pF) gave slightly better sniffing and unchanged emulation, adding capacitance (detune switch) was worse; C43 to be left out (DNP) in the next revision, the design files (schematic, BOM) are not changed yet.
 2. Gain stage: the lowest step is now x1.47 (R25 4.7 k || C77 47 pF instead of 0 ohm, 2026-12-03) and stable; next to a reader the card side is too weak at x1.47,
    so the AGC stays at x2 (`docs/agc.md`). A lower gain without losing the card side would need a different stage design.
 3. Type B sniffing on the bench.

@@ -56,7 +56,7 @@ NFCwhisper is a card-sized analysis tool for 13.56 MHz (ISO/IEC 14443 type A and
 
 ### Known risks and open points
 
-- **Antenna tuning:** not tuned yet (C43 6.8 pF, switched capacitor C76 as designed); it works, range and margin may improve.
+- **Antenna tuning:** not tuned yet (C43 6.8 pF, switched capacitor C76 as designed); it works. The prototype tested without C43 sniffed slightly better and emulated the same, so C43 is to be left out (DNP) in the next revision (the files here still contain it).
 - **Gain:** the lowest gain step is x1.47 (stable after a rework of R25), but the card side is too weak there next to a reader, so the automatic gain control stops at x2; very close to a strong reader the ADC can clip at x2.
 - **BOOTSEL switch SW2:** was a hard short on the first prototype (schematic / layout error); fixed in the current design files (2026-12-03). The bootloader can also be reached over USB without a button.
 - **No debug header:** neither JTAG nor SWD is on the board. USB is the only link.
